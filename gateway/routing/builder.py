@@ -16,6 +16,12 @@ def build_model_routers(
 
     for model_name in config.models:
         candidates = registry.get_candidates(model_name)
+        if candidates is None:
+            raise ValueError(f"Модель {model_name} не имеет ни одного доступного бекенда")
+        if not candidates:
+            raise ValueError(
+                f"У модели '{model_name}' нет доступных бэкендов"
+                )
 
         bound_backends: list[BaseBackend] = []
 
