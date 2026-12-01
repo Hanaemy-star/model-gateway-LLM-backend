@@ -1,3 +1,4 @@
+import time
 from enum import Enum
 
 
@@ -7,18 +8,48 @@ class CircuitState(str, Enum):
     HALF_OPEN = "half_open"
 
 class CircuitBreaker:
-    def __init__(self, failure_threshold: int):
+    def __init__(self, 
+                 failure_threshold: int,
+                 recovery_timeout: float):
         if failure_threshold <= 0:
             raise ValueError("Threshold must be greater than zero")
-
+        if recovery_timeout <= 0:
+            raise ValueError("Timeout must be greater than zero")
+        self.recovery_timeout = recovery_timeout
+        self.opened_at = None
         self.failure_threshold = failure_threshold
         self.failure_count = 0
         self.state = CircuitState.CLOSED
+        
 
     def record_failure(self) -> None:
-        self.failure_count += 1
-        if self.failure_count == self.failure_threshold:
-            self.state = CircuitState.OPEN
+        if self.state == CircuitState.CLOSED:
+            self.failure_count += 1
+            if self.failure_count >= self.failure_threshold:
+                self.state = CircuitState.OPEN
+                self.opened_at = time.monotonic()
 
+        elif self.state == CircuitState.HALF_OPEN:
+            self.failure_count = self.failure_threshold
+            self.state = CircuitState.OPEN
+            self.opened_at = time.monotonic()
+         
     def record_success(self) -> None:
-        self.failure_count = 0
+        if self.state == CircuitState.HALF_OPEN:
+            self.failure_count = 0
+            self.state = CircuitState.CLOSED
+            self.opened_at = None
+        elif self.state == CircuitState.CLOSED:
+            self.failure_count = 0
+            
+    def allow_request(self) -> bool:
+        state = self.state
+        if state == CircuitState.CLOSED:
+            return True
+        elif state == CircuitState.OPEN:
+            if (time.monotonic() - self.opened_at) >= self.recovery_timeout:
+                self.state = CircuitState.HALF_OPEN
+                return True
+            return False
+        elif state == CircuitState.HALF_OPEN:
+            return False 
