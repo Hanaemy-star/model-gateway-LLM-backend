@@ -1,9 +1,9 @@
 import httpx
 
 from gateway.backends.base import BaseBackend
+from gateway.backends.circuit import CircuitBreakerBackend
 from gateway.backends.ollama import OllamaBackend
 from gateway.config import GatewayConfig
-from gateway.backends.circuit import CircuitBreakerBackend
 from gateway.routing.circuit_breaker import CircuitBreaker
 
 
