@@ -6,7 +6,7 @@ import pytest
 import respx
 from fastapi.testclient import TestClient
 
-from gateway.main import UPSTREAM_URL, app
+from gateway.main import app
 
 
 REQUEST_PAYLOAD = {

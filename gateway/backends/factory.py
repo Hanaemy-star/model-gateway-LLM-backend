@@ -3,6 +3,8 @@ import httpx
 from gateway.backends.base import BaseBackend
 from gateway.backends.ollama import OllamaBackend
 from gateway.config import GatewayConfig
+from gateway.backends.circuit import CircuitBreakerBackend
+from gateway.routing.circuit_breaker import CircuitBreaker
 
 
 def build_backends(
@@ -13,7 +15,10 @@ def build_backends(
 
     for backend_name, backend_config in config.backends.items():
         if backend_config.type == "ollama":
-            adapters[backend_name] = OllamaBackend(client, backend_config.endpoint_url)
+            backend = OllamaBackend(client, backend_config.endpoint_url)
+            breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
+            
+            adapters[backend_name] = CircuitBreakerBackend(backend, breaker)
         else:
             raise ValueError(
                 f"Неподдерживаемый тип бэкенда: {backend_config.type}"
