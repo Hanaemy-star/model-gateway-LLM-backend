@@ -13,9 +13,10 @@ class FallbackRouter(BaseBackend):
         self.max_attempts = router.num_backends
     
     async def generate(self, payload: dict) -> dict:
-        for attempt in range(self.max_attempts):
+        backends_order = self.router.get_attempt_order()
+        for attempt, backend in enumerate(backends_order):
             try:
-                response = await self.router.generate(payload)
+                response = await backend.generate(payload)
                 return response
             except (httpx.ConnectError, httpx.TimeoutException):
                 if attempt == self.max_attempts - 1:

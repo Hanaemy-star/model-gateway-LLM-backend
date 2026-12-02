@@ -115,38 +115,50 @@ def test_fallback_keeps_serving_when_one_server_is_down():
     )
     router = routers["qwen-auto"]
 
-    # Four requests cover both initial Round Robin conventions:
-    # choosing index 0 first or advancing the index before choosing.
+    # A new request advances the RR start by one:
+    # requests 1 and 3 try A then B; requests 2 and 4 start at B.
     for _ in range(4):
         result = asyncio.run(router.generate(request()))
         assert result == {"backend": "B", "model": "physical-model-b"}
 
-    assert len(raw_a.calls) == 3
+    assert len(raw_a.calls) == 2
     assert len(raw_b.calls) == 4
+    assert breaker_a.state == CircuitState.CLOSED
+
+    # Requests 5 and 6 produce one more real failure on A,
+    # crossing the threshold of 3; B still serves every request.
+    for _ in range(2):
+        result = asyncio.run(router.generate(request()))
+        assert result == {"backend": "B", "model": "physical-model-b"}
+
+    assert len(raw_a.calls) == 3
+    assert len(raw_b.calls) == 6
     assert breaker_a.state == CircuitState.OPEN
     assert breaker_b.state == CircuitState.CLOSED
 
     # Now the circuit must reject A without calling the real A adapter again.
     assert asyncio.run(router.generate(request()))["backend"] == "B"
     assert len(raw_a.calls) == 3
-    assert len(raw_b.calls) == 5
+    assert len(raw_b.calls) == 7
 
 
 def test_two_logical_aliases_share_the_physical_circuit_state():
     routers, raw_a, raw_b, breaker_a, _ = assembled_gateway(
         error_a=httpx.ConnectError("server-a is offline")
     )
-    for _ in range(4):
+    # Six logical requests start at A three times.
+    for _ in range(6):
         asyncio.run(routers["qwen-auto"].generate(request("qwen-auto")))
 
     assert breaker_a.state == CircuitState.OPEN
     calls_before = len(raw_a.calls)
+    assert calls_before == 3
     for _ in range(2):
         result = asyncio.run(routers["qwen-alias"].generate(request("qwen-alias")))
         assert result["backend"] == "B"
 
     assert len(raw_a.calls) == calls_before
-    assert len(raw_b.calls) == 6
+    assert len(raw_b.calls) == 8
 
 
 def test_http_400_does_not_trigger_fallback():

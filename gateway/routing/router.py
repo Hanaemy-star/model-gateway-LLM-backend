@@ -19,4 +19,11 @@ class RoundRobinRouter:
         response = await backend.generate(payload)
 
         return response
-    
+
+    def get_attempt_order(self) -> list[BaseBackend]:
+        index = self.index
+        if index == 0:
+            self.index = (self.index + 1) % self.num_backends 
+            return self.backends.copy()
+        self.index = (self.index + 1) % self.num_backends 
+        return self.backends[index:] + self.backends[:index]
