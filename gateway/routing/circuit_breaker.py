@@ -20,7 +20,7 @@ class CircuitBreaker:
         self.failure_threshold = failure_threshold
         self.failure_count = 0
         self.state = CircuitState.CLOSED
-        
+        self.epoch = 0
 
     def record_failure(self) -> None:
         if self.state == CircuitState.CLOSED:
@@ -28,11 +28,13 @@ class CircuitBreaker:
             if self.failure_count >= self.failure_threshold:
                 self.state = CircuitState.OPEN
                 self.opened_at = time.monotonic()
+                self.epoch += 1
 
         elif self.state == CircuitState.HALF_OPEN:
             self.failure_count = self.failure_threshold
             self.state = CircuitState.OPEN
             self.opened_at = time.monotonic()
+            self.epoch += 1
          
     def record_success(self) -> None:
         if self.state == CircuitState.HALF_OPEN:
