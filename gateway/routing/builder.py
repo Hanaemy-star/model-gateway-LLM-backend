@@ -4,6 +4,10 @@ from gateway.config import GatewayConfig
 from gateway.registry import ModelRegistry
 from gateway.routing.router import RoundRobinRouter
 from gateway.routing.fallback import FallbackRouter
+from gateway.routing.priority_weighted import (
+    PriorityWeightedRouter,
+)
+from collections import defaultdict
 
 def build_model_routers(
     config: GatewayConfig,
@@ -21,15 +25,15 @@ def build_model_routers(
                 f"У модели '{model_name}' нет доступных бэкендов"
                 )
 
-        bound_backends: list[BaseBackend] = []
+        bound_backends: dict[str, BaseBackend] = {}
 
         for ref in candidates:
             adapter = backends[ref.name]
             physical_name = config.backends[ref.name].model
             model_bound = ModelBoundBackend(adapter, physical_name)
 
-            bound_backends.append(model_bound)
+            bound_backends[ref.name] = model_bound
 
-        routers[model_name] = FallbackRouter(RoundRobinRouter(bound_backends))
+        routers[model_name] = FallbackRouter(PriorityWeightedRouter(candidates, bound_backends))
 
     return routers

@@ -1,6 +1,6 @@
 """Exercise the full routing/decorator chain through the FastAPI endpoint.
 
-FastAPI -> FallbackRouter -> RoundRobinRouter -> ModelBoundBackend
+FastAPI -> FallbackRouter -> PriorityWeightedRouter -> ModelBoundBackend
 -> CircuitBreakerBackend -> FakeBackend, with no external services.
 """
 
@@ -16,7 +16,7 @@ from gateway.main import app
 from gateway.routing.builder import build_model_routers
 from gateway.routing.circuit_breaker import CircuitBreaker, CircuitState
 from gateway.routing.fallback import FallbackRouter
-from gateway.routing.router import RoundRobinRouter
+from gateway.routing.priority_weighted import PriorityWeightedRouter
 
 
 class FakeBackend(BaseBackend):
@@ -36,6 +36,10 @@ def make_routing_stack(
     error_a: Exception | None = None,
     error_b: Exception | None = None,
     failure_threshold: int = 3,
+    weight_a: int = 1,
+    weight_b: int = 1,
+    priority_a: int = 1,
+    priority_b: int = 1,
 ):
     config = GatewayConfig.model_validate(
         {
@@ -54,8 +58,8 @@ def make_routing_stack(
             "models": {
                 alias: {
                     "backends": [
-                        {"name": "server-a", "priority": 1, "weight": 1},
-                        {"name": "server-b", "priority": 1, "weight": 1},
+                        {"name": "server-a", "priority": priority_a, "weight": weight_a},
+                        {"name": "server-b", "priority": priority_b, "weight": weight_b},
                     ]
                 }
                 for alias in ("qwen-auto", "qwen-alias")
@@ -86,11 +90,11 @@ def send(client: TestClient, model: str = "qwen-auto"):
     )
 
 
-def test_gateway_round_robin_integration():
+def test_gateway_priority_weighted_integration():
     routers, backend_a, backend_b, _, _ = make_routing_stack()
 
     assert isinstance(routers["qwen-auto"], FallbackRouter)
-    assert isinstance(routers["qwen-auto"].router, RoundRobinRouter)
+    assert isinstance(routers["qwen-auto"].router, PriorityWeightedRouter)
 
     with TestClient(app) as client:
         previous = app.state.routers
@@ -102,7 +106,7 @@ def test_gateway_round_robin_integration():
 
     assert all(response.status_code == 200 for response in responses)
     names = [response.json()["backend"] for response in responses]
-    # Valid regardless of whether this RoundRobin implementation starts at A or B.
+    # Equal weights: deterministic alternation, regardless of starting backend.
     assert names in (["A", "B", "A", "B"], ["B", "A", "B", "A"])
     assert len(backend_a.received_payloads) == 2
     assert len(backend_b.received_payloads) == 2
@@ -167,3 +171,68 @@ def test_aliases_share_the_same_physical_circuit_breaker():
             app.state.routers = previous
 
     assert len(backend_a.received_payloads) == count_before == 1
+
+
+def test_gateway_weighted_distribution_through_http_endpoint():
+    """Weights must affect actual API routing, not just isolated selection tests."""
+    routers, backend_a, backend_b, _, _ = make_routing_stack(
+        weight_a=4, weight_b=1
+    )
+
+    with TestClient(app) as client:
+        previous = app.state.routers
+        app.state.routers = routers
+        try:
+            responses = [send(client) for _ in range(10)]
+        finally:
+            app.state.routers = previous
+
+    assert all(r.status_code == 200 for r in responses)
+    assert [r.json()["backend"] for r in responses] == (
+        ["A", "A", "B", "A", "A"] * 2
+    )
+    assert len(backend_a.received_payloads) == 8
+    assert len(backend_b.received_payloads) == 2
+
+
+def test_gateway_reserve_priority_not_used_when_primary_healthy():
+    """A huge lower-priority weight must never outrank the primary group."""
+    routers, backend_a, backend_b, _, _ = make_routing_stack(
+        priority_a=1, priority_b=2, weight_a=1, weight_b=1000
+    )
+
+    with TestClient(app) as client:
+        previous = app.state.routers
+        app.state.routers = routers
+        try:
+            responses = [send(client) for _ in range(10)]
+        finally:
+            app.state.routers = previous
+
+    assert all(r.status_code == 200 for r in responses)
+    assert [r.json()["backend"] for r in responses] == ["A"] * 10
+    assert len(backend_a.received_payloads) == 10
+    assert len(backend_b.received_payloads) == 0
+
+
+def test_gateway_uses_reserve_after_primary_connection_failure():
+    """A failed higher-priority server falls back to the reserve via HTTP."""
+    routers, backend_a, backend_b, breaker_a, _ = make_routing_stack(
+        error_a=httpx.ConnectError("Primary is down"),
+        failure_threshold=1,
+        priority_a=1, priority_b=2, weight_a=1, weight_b=1000,
+    )
+
+    with TestClient(app) as client:
+        previous = app.state.routers
+        app.state.routers = routers
+        try:
+            responses = [send(client) for _ in range(3)]
+        finally:
+            app.state.routers = previous
+
+    assert all(r.status_code == 200 for r in responses)
+    assert [r.json()["backend"] for r in responses] == ["B"] * 3
+    assert breaker_a.state == CircuitState.OPEN
+    assert len(backend_a.received_payloads) == 1
+    assert len(backend_b.received_payloads) == 3
