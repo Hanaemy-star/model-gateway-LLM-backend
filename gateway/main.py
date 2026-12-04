@@ -1,14 +1,22 @@
+import httpx
+
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 
 from gateway.backends.factory import build_backends
 from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
 
 from .schemas import ChatCompletionRequest
+
+from fastapi import Response
+
+from prometheus_client import (
+    generate_latest,
+    CONTENT_TYPE_LATEST,
+)
 
 
 CONFIG_PATH = (
@@ -84,4 +92,14 @@ async def completion(request: Request, payload: ChatCompletionRequest):
             detail=f"Ошибка LLM-бэкенда: HTTP {upstream_status}",
         ) from exc
 
+    return response
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    metrics_data= generate_latest()
+
+    response = Response(
+            content=metrics_data,
+            media_type=CONTENT_TYPE_LATEST
+            )
     return response
