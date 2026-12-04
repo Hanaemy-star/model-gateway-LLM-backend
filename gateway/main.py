@@ -10,6 +10,7 @@ from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
 from gateway.cache import InMemoryTTLCache
 from gateway.cache_policy import is_cacheable, make_cache_key
+from gateway.rate_limit import TokenBucketRateLimiter
 
 from .schemas import ChatCompletionRequest
 
@@ -34,10 +35,12 @@ async def lifespan(app: FastAPI):
         backends = build_backends(config, client)
         routers = build_model_routers(config, backends)
         cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
+        bucket = TokenBucketRateLimiter(capacity=10, refill_rate=2.0)
         
         app.state.routers = routers
         app.state.config = config
         app.state.cache = cache
+        app.state.rate_limiter = bucket
         #временная переменная
         app.state.router = routers["qwen2.5:0.5b"]
         yield
@@ -53,7 +56,7 @@ async def health():
 
 @app.post("/v1/chat/completions")
 async def completion(request: Request, payload: ChatCompletionRequest):
-    # Пока мы не реализовали передачу SSE-потока, stream=True запрещён.
+    # Пока не реализовали передачу SSE-потока, stream=True запрещён.
     if payload.stream:
         raise HTTPException(
             status_code=400,
@@ -68,7 +71,11 @@ async def completion(request: Request, payload: ChatCompletionRequest):
                  status_code=404,
                  detail="Запрашиваемый ресурс не найден"
                  )
-
+    if not request.app.state.rate_limiter.allow_request():
+        raise HTTPException(
+                status_code=429,
+                detail="Rate limit exceeded",
+                )
     payload_dump = payload.model_dump(exclude_none=True)
 
     if is_cacheable(payload_dump):
