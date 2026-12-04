@@ -1,18 +1,31 @@
 backends:
-  ollama-small:
+  ollama-a:
     type: ollama
-    endpoint_url: http://localhost:11434/v1/chat/completions
+    endpoint_url: http://127.0.0.1:11434/v1/chat/completions
+    model: qwen2.5:0.5b
+
+  ollama-b:
+    type: ollama
+    endpoint_url: http://127.0.0.1:11435/v1/chat/completions
     model: qwen2.5:0.5b
 
 models:
   qwen-auto:
     backends:
-      - name: ollama-small
+      - name: ollama-a
+        priority: 1
+        weight: 4
+
+      - name: ollama-b
         priority: 1
         weight: 1
+
   qwen2.5:0.5b:
     backends:
-    - name: ollama-small
-      priority: 1
-      weight: 1
-    
+      - name: ollama-a
+        priority: 1
+        weight: 4
+
+      - name: ollama-b
+        priority: 1
+        weight: 1
