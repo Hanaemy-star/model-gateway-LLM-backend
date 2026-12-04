@@ -8,6 +8,8 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from gateway.backends.factory import build_backends
 from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
+from gateway.cache import InMemoryTTLCache
+from gateway.cache_policy import is_cacheable, make_cache_key
 
 from .schemas import ChatCompletionRequest
 
@@ -31,9 +33,11 @@ async def lifespan(app: FastAPI):
         config = load_config(str(CONFIG_PATH))
         backends = build_backends(config, client)
         routers = build_model_routers(config, backends)
-
+        cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
+        
         app.state.routers = routers
         app.state.config = config
+        app.state.cache = cache
         #временная переменная
         app.state.router = routers["qwen2.5:0.5b"]
         yield
@@ -65,8 +69,16 @@ async def completion(request: Request, payload: ChatCompletionRequest):
                  detail="Запрашиваемый ресурс не найден"
                  )
 
+    payload_dump = payload.model_dump(exclude_none=True)
+
+    if is_cacheable(payload_dump):
+        key_hash = make_cache_key(payload_dump)
+        cached = request.app.state.cache.get(key_hash)
+        if cached is not None:
+            return cached
+
     try:
-        response = await router.generate(payload.model_dump(exclude_none=True))
+        response = await router.generate(payload_dump)
         
     except httpx.ConnectError as exc:
         raise HTTPException(
@@ -92,6 +104,9 @@ async def completion(request: Request, payload: ChatCompletionRequest):
             detail=f"Ошибка LLM-бэкенда: HTTP {upstream_status}",
         ) from exc
 
+    if is_cacheable(payload_dump):
+        key_hash = make_cache_key(payload_dump)
+        request.app.state.cache.put(key_hash, response)
     return response
 
 @app.get("/metrics", include_in_schema=False)
