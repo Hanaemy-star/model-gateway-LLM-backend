@@ -3,10 +3,12 @@ name = "gateway-llm-backend"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.22.1",
     "fastapi>=0.163.1",
     "httpx>=0.28.1",
     "prometheus-client>=0.26.0",
     "pyyaml>=6.0.4",
+    "redis>=8.2.0",
     "uvicorn>=0.54.0",
 ]
 

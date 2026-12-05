@@ -5,16 +5,18 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
 from gateway.backends.factory import build_backends
 from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
 from gateway.cache import InMemoryTTLCache
 from gateway.cache_policy import is_cacheable, make_cache_key
 from gateway.rate_limit import TokenBucketRateLimiter
+from gateway.redis_rate_limit import RedisSlidingWindow
 
 from .schemas import ChatCompletionRequest
-
-from fastapi import Response
 
 from prometheus_client import (
     generate_latest,
@@ -31,19 +33,31 @@ CONFIG_PATH = (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
-        config = load_config(str(CONFIG_PATH))
-        backends = build_backends(config, client)
-        routers = build_model_routers(config, backends)
-        cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
-        bucket = TokenBucketRateLimiter(capacity=10, refill_rate=2.0)
+        async with Redis.from_url(
+            "redis://127.0.0.1:6379/0",
+            decode_responses=True,
+            socket_connect_timeout=1.0,
+            socket_timeout=1.0,
+        ) as redis:
+            config = load_config(str(CONFIG_PATH))
+            backends = build_backends(config, client)
+            routers = build_model_routers(config, backends)
+            cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
         
-        app.state.routers = routers
-        app.state.config = config
-        app.state.cache = cache
-        app.state.rate_limiter = bucket
-        #временная переменная
-        app.state.router = routers["qwen2.5:0.5b"]
-        yield
+            app.state.routers = routers
+            app.state.config = config
+            app.state.cache = cache
+            #временная переменная
+            app.state.router = routers["qwen2.5:0.5b"]
+
+            await redis.ping()
+
+            app.state.rate_limiter = RedisSlidingWindow(
+                redis=redis,
+                limit=20,
+                window_seconds=60,
+            )
+            yield
 
 
 app = FastAPI(lifespan=lifespan)
@@ -71,7 +85,16 @@ async def completion(request: Request, payload: ChatCompletionRequest):
                  status_code=404,
                  detail="Запрашиваемый ресурс не найден"
                  )
-    if not request.app.state.rate_limiter.allow_request():
+    try:
+        allowed = await request.app.state.rate_limiter.allow_request(
+            identity="local-demo",
+        )
+    except RedisError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Rate limiting service unavailable",
+        ) from exc
+    if not allowed:
         raise HTTPException(
                 status_code=429,
                 detail="Rate limit exceeded",
