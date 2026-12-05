@@ -3,7 +3,7 @@ import httpx
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, Depends
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -13,8 +13,10 @@ from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
 from gateway.cache import InMemoryTTLCache
 from gateway.cache_policy import is_cacheable, make_cache_key
-from gateway.rate_limit import TokenBucketRateLimiter
 from gateway.redis_rate_limit import RedisSlidingWindow
+from gateway.storage.api_keys import SQLiteAPIKeyStore
+from gateway.auth import require_api_key
+from gateway.storage.api_keys import APIKeyPrincipal
 
 from .schemas import ChatCompletionRequest
 
@@ -23,6 +25,11 @@ from prometheus_client import (
     CONTENT_TYPE_LATEST,
 )
 
+DB_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "data"
+    / "gateway.sqlite"
+)
 
 CONFIG_PATH = (
         Path(__file__).resolve().parent.parent
@@ -43,10 +50,15 @@ async def lifespan(app: FastAPI):
             backends = build_backends(config, client)
             routers = build_model_routers(config, backends)
             cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
-        
+            
+            auth_store = SQLiteAPIKeyStore(DB_PATH)
+
+            await auth_store.initialize()       
+
             app.state.routers = routers
             app.state.config = config
             app.state.cache = cache
+            app.state.auth_store = auth_store
             #временная переменная
             app.state.router = routers["qwen2.5:0.5b"]
 
@@ -69,7 +81,10 @@ async def health():
 
 
 @app.post("/v1/chat/completions")
-async def completion(request: Request, payload: ChatCompletionRequest):
+async def completion(request: Request, 
+                     payload: ChatCompletionRequest,
+                     principal: APIKeyPrincipal = Depends(require_api_key)
+                     ):
     # Пока не реализовали передачу SSE-потока, stream=True запрещён.
     if payload.stream:
         raise HTTPException(
@@ -87,7 +102,7 @@ async def completion(request: Request, payload: ChatCompletionRequest):
                  )
     try:
         allowed = await request.app.state.rate_limiter.allow_request(
-            identity="local-demo",
+            identity=str(principal.id),
         )
     except RedisError as exc:
         raise HTTPException(
@@ -102,11 +117,13 @@ async def completion(request: Request, payload: ChatCompletionRequest):
     payload_dump = payload.model_dump(exclude_none=True)
 
     if is_cacheable(payload_dump):
-        key_hash = make_cache_key(payload_dump)
+        key_hash = (
+            f"{principal.id}:"
+            f"{make_cache_key(payload_dump)}"
+            )
         cached = request.app.state.cache.get(key_hash)
         if cached is not None:
             return cached
-
     try:
         response = await router.generate(payload_dump)
         
@@ -135,7 +152,9 @@ async def completion(request: Request, payload: ChatCompletionRequest):
         ) from exc
 
     if is_cacheable(payload_dump):
-        key_hash = make_cache_key(payload_dump)
+        key_hash = (f"{principal.id}:"
+                   f"{make_cache_key(payload_dump)}"
+                   )
         request.app.state.cache.put(key_hash, response)
     return response
 
