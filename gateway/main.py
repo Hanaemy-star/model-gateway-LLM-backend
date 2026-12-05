@@ -17,6 +17,8 @@ from gateway.redis_rate_limit import RedisSlidingWindow
 from gateway.storage.api_keys import SQLiteAPIKeyStore
 from gateway.auth import require_api_key
 from gateway.storage.api_keys import APIKeyPrincipal
+from gateway.storage.quota import SQLiteQuotaStore
+from gateway.quota_policy import estimate_reservation_tokens
 
 from .schemas import ChatCompletionRequest
 
@@ -37,6 +39,8 @@ CONFIG_PATH = (
         / "backends.yaml"
 )
 
+DEFAULT_MAX_TOKENS = 128
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
@@ -52,13 +56,16 @@ async def lifespan(app: FastAPI):
             cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
             
             auth_store = SQLiteAPIKeyStore(DB_PATH)
-
             await auth_store.initialize()       
 
+            quota_store = SQLiteQuotaStore(DB_PATH)
+            await quota_store.initialize()
+            
             app.state.routers = routers
             app.state.config = config
             app.state.cache = cache
             app.state.auth_store = auth_store
+            app.state.quota_store = quota_store
             #временная переменная
             app.state.router = routers["qwen2.5:0.5b"]
 
@@ -115,7 +122,11 @@ async def completion(request: Request,
                 detail="Rate limit exceeded",
                 )
     payload_dump = payload.model_dump(exclude_none=True)
-
+    payload_dump.setdefault(
+            "max_tokens",
+            DEFAULT_MAX_TOKENS,
+            )
+            
     if is_cacheable(payload_dump):
         key_hash = (
             f"{principal.id}:"
@@ -124,33 +135,72 @@ async def completion(request: Request,
         cached = request.app.state.cache.get(key_hash)
         if cached is not None:
             return cached
-    try:
-        response = await router.generate(payload_dump)
-        
-    except httpx.ConnectError as exc:
-        raise HTTPException(
-            status_code=503,
-            detail="Нет соединения с LLM-бэкендом",
-        ) from exc
 
-    except httpx.TimeoutException as exc:
-        raise HTTPException(
-            status_code=504,
-            detail="Превышено время ожидания LLM-бэкенда",
-        ) from exc
+    quota_store = request.app.state.quota_store
 
-    except httpx.HTTPStatusError as exc:
-        upstream_status = exc.response.status_code
-        passthrough_statuses = {400, 404, 422, 429, 503, 504}
-        gateway_status = (
-            upstream_status if upstream_status in passthrough_statuses else 502
+    reserved_tokens = estimate_reservation_tokens(
+                            payload_dump
+                            )
+
+    reservation_id = await quota_store.reserve(
+                    key_id=principal.id,
+                    tokens=reserved_tokens,
+                    )
+    if reservation_id is None:
+        raise HTTPException(
+             status_code=429,
+             detail="Token quota exceeded",
+             )
+    actual_tokens = reserved_tokens
+    try:         
+        try:
+            response = await router.generate(payload_dump)
+
+            usage = (
+                response.get("usage")
+                if isinstance(response, dict)
+                else getattr(response, "usage", None)
+            )
+            total_tokens = (
+                usage.get("total_tokens")
+                if isinstance(usage, dict)
+                else getattr(usage, "total_tokens", None)
+            )
+            if (
+                not isinstance(total_tokens, bool)
+                and isinstance(total_tokens, int)
+                and total_tokens >= 0
+            ):
+                actual_tokens = total_tokens
+        except httpx.ConnectError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Нет соединения с LLM-бэкендом",
+            ) from exc
+
+        except httpx.TimeoutException as exc:
+            raise HTTPException(
+                status_code=504,
+                detail="Превышено время ожидания LLM-бэкенда",
+            ) from exc
+
+        except httpx.HTTPStatusError as exc:
+            upstream_status = exc.response.status_code
+            passthrough_statuses = {400, 404, 422, 429, 503, 504}
+            gateway_status = (
+                upstream_status if upstream_status in passthrough_statuses else 502
+            )
+
+            raise HTTPException(
+                status_code=gateway_status,
+                detail=f"Ошибка LLM-бэкенда: HTTP {upstream_status}",
+            ) from exc
+
+    finally:
+        await quota_store.settle(
+            reservation_id=reservation_id,
+            actual_tokens=actual_tokens,
         )
-
-        raise HTTPException(
-            status_code=gateway_status,
-            detail=f"Ошибка LLM-бэкенда: HTTP {upstream_status}",
-        ) from exc
-
     if is_cacheable(payload_dump):
         key_hash = (f"{principal.id}:"
                    f"{make_cache_key(payload_dump)}"
