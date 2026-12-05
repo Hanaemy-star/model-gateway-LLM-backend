@@ -17,6 +17,8 @@ from gateway.config import GatewayConfig
 from gateway.main import app
 from gateway.routing.builder import build_model_routers
 from gateway.routing.circuit_breaker import CircuitBreaker
+from gateway.auth import require_api_key
+from gateway.storage.api_keys import APIKeyPrincipal
 
 
 REQUEST_PAYLOAD = {
@@ -102,7 +104,11 @@ def gateway():
         original_routers = app.state.routers
         app.state.routers = routers
         try:
+            app.dependency_overrides[require_api_key] = lambda: APIKeyPrincipal(
+                                                          id=1, name="test-client", is_admin=False
+                                                        )
             yield client, fake_backend
+            app.dependency_overrides.clear()
         finally:
             app.state.routers = original_routers
 

@@ -6,6 +6,10 @@ FastAPI -> FallbackRouter -> PriorityWeightedRouter -> ModelBoundBackend
 
 import copy
 
+import uuid
+
+import pytest
+
 import httpx
 from fastapi.testclient import TestClient
 
@@ -17,8 +21,18 @@ from gateway.routing.builder import build_model_routers
 from gateway.routing.circuit_breaker import CircuitBreaker, CircuitState
 from gateway.routing.fallback import FallbackRouter
 from gateway.routing.priority_weighted import PriorityWeightedRouter
+from gateway.auth import require_api_key
+from gateway.storage.api_keys import APIKeyPrincipal
 
-
+@pytest.fixture(autouse=True)
+def override_auth():
+    unique_id = uuid.uuid4().int % 1_000_000_000
+    app.dependency_overrides[require_api_key] = lambda: APIKeyPrincipal(
+        id=unique_id, name="router-test", is_admin=False
+    )
+    yield
+    app.dependency_overrides.clear()
+    
 class FakeBackend(BaseBackend):
     def __init__(self, name: str, error: Exception | None = None):
         self.name = name
