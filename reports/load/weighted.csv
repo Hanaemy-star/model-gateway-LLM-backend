@@ -1,0 +1,7 @@
+index,status_code,ok,duration_ms,ttft_ms,response_model,prompt_tokens,completion_tokens,total_tokens,done_received,error
+0,200,True,1920.466,,qwen2.5:0.5b,37,26,63,,
+1,200,True,1870.196,,qwen2.5:0.5b,37,28,65,,
+2,200,True,347.878,,qwen2.5:0.5b,37,32,69,,
+3,200,True,1664.496,,qwen2.5:0.5b,37,32,69,,
+4,200,True,258.415,,qwen2.5:0.5b,37,32,69,,
+5,200,True,342.166,,qwen2.5:0.5b,37,32,69,,
