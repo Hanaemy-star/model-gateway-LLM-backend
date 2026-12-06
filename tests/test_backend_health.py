@@ -226,24 +226,54 @@ def test_shared_physical_state_between_two_logical_aliases_and_503_if_all_down()
 
 
 def test_periodic_task_can_start_and_stop_without_leaking():
-    calls = 0
-
-    def reply(request):
-        nonlocal calls
-        calls += 1
-        return httpx.Response(200, json={"data": [{"id": "small"}]})
-
     async def run():
+        calls = 0
+        second_probe_completed = asyncio.Event()
+
+        def reply(request):
+            nonlocal calls
+            calls += 1
+
+            if calls >= 2:
+                second_probe_completed.set()
+
+            return httpx.Response(
+                200,
+                json={"data": [{"id": "small"}]},
+            )
+
         registry = BackendHealthRegistry(["a"])
         cfg = {"a": settings()["a"]}
-        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
-            checker = BackendHealthChecker(client, cfg, registry, interval_seconds=0.01)
-            checker.start()
-            await asyncio.sleep(0.06)
-            await checker.stop()
-            assert registry.is_healthy("a")
 
-    asyncio.run(run())
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            checker = BackendHealthChecker(
+                client,
+                cfg,
+                registry,
+                interval_seconds=0.01,
+            )
+
+            checker.start()
+            task = checker._task
+
+            try:
+                await asyncio.wait_for(
+                    second_probe_completed.wait(),
+                    timeout=2.0,
+                )
+
+                assert registry.is_healthy("a")
+
+            finally:
+                await checker.stop()
+
+            assert task is not None
+            assert task.done()
+            assert checker._task is None
+
+        return calls
+
+    calls = asyncio.run(run())
     assert calls >= 2
 
 
