@@ -1,0 +1,40 @@
+# Packet 09 manifest
+
+## New files
+- Dockerfile
+- .dockerignore
+- compose.yaml
+- .env.example
+- gateway/backends/openai_compatible.py
+- configs/backends.docker.yaml
+- scripts/bootstrap_docker.sh
+- monitoring/prometheus.yml
+- monitoring/grafana/provisioning/datasources/prometheus.yml
+- monitoring/grafana/provisioning/dashboards/default.yml
+- monitoring/grafana/dashboards/llm-gateway.json
+- tests/test_openai_compatible.py
+- tests/test_docker_config.py
+- tests/test_docker_artifacts.py
+- docs/docker_deployment.md
+- PACKET_09_README.md
+- PACKET_09_MANIFEST.txt
+
+## Replaced/updated files
+- gateway/config.py
+- gateway/main.py
+- gateway/health.py
+- gateway/backends/factory.py
+- gateway/backends/ollama.py
+- tests/test_backend_health.py
+- .github/workflows/ci.yml
+- README.md
+- docs/architecture.md
+- docs/demo_runbook.md
+- docs/requirements_status.md
+- docs/test_audit.md
+
+## No changes
+- pyproject.toml and uv.lock (no new Python dependency required)
+- configs/backends.yaml (host-local configuration preserved)
+- existing API, routing, quota, cache and Redis implementation
+- existing Docker containers/volumes are not deleted by these files

@@ -1,48 +1,52 @@
 # Аудит тестового набора перед защитой
 
-**Объём проверенных материалов.** Изучены тесты, переданные в ходе разработки, а также семь ZIP-пакетов с обновлениями. Для **окончательного** покомпонентного аудита исходником истины является именно актуальная папка `tests/` в локальном репозитории и ветке `main`; веб-кеш GitHub может показывать старый commit. Выполни `uv run python scripts/audit_tests.py` — он создаст `reports/test_inventory.md` и `reports/test_inventory.json` из реального дерева файлов, ничего не удаляя.
+Аудит основан на фактическом архиве `gateway-current-source.tar.gz`, который пользователь загрузил 06.12.2026, и на добавлениях Docker-пакета. В текущем снимке после добавлений находится 35 файлов `tests/test_*.py`.
 
-## Проверки и решение по известным тестам
+## Текущая инвентаризация
 
-**Оставить (важные, не эквивалентные проверки):**
-
-| Группа | Файлы | Зачем |
+| Группа | Файлы | Назначение |
 |---|---|---|
-| Auth/Admin/Quota | `test_admin_api.py`, `test_api_keys_sqlite.py`, `test_auth_integration.py`, `test_quota_store.py`, `test_quota_integration.py`, `test_quota_policy_regression.py` | Секреты, квоты, atomic reserve, HTTP контракты |
-| Redis/Rate Limit | `test_redis_rate_limit.py`, `test_rate_limit.py`, `test_rate_limit_integration.py` | Redis sliding window + отдельная полезная проверка legacy Token Bucket |
-| Routing | `test_bound.py`, `test_priority_weighted.py`, `test_registry.py`, `test_router_integration.py`, `test_routing_strategies.py` | Модельные алиасы, веса, новые стратегии, интеграция |
-| Fallback/Circuit | `test_fallback.py`, `test_concurrent_fallback.py`, `test_resilience_integration.py`, `test_circuit_backend.py`, `test_circuit_epoch_concurrency.py` | В том числе конкурентность и защита эпохи |
-| Backend/SSE | `test_ollama.py`, `test_streaming_adapter.py`, `test_streaming_routing.py`, `test_streaming_http.py` | Контракт backend, транспорт, SSE, утечки соединений |
-| Health | `test_backend_health.py` | 3 failures / 2 successes, shared state |
-| Cache | `test_cache_behavior.py`, `test_cache_policy.py` | TTL/LRU, кеширование только детерминированных запросов |
-| Metrics/Logging | `test_metrics_backend.py`, `test_observability.py` | Метрики, JSON logs, request_id |
-| CLI/Load | `test_cli.py`, `test_load_bench.py` | CLI, измерительный инструмент |
-| HTTP Gateway | `test_gateway.py` | Реальные статусы и нормализация payload |
+| Auth/Admin/Quota | `test_admin_api.py`, `test_api_keys_sqlite.py`, `test_auth_integration.py`, `test_quota_integration.py`, `test_quota_policy_regression.py`, `test_quota_store.py` | Хеширование ключей, административные маршруты, reserve/settle квот |
+| Redis/Rate Limit | `test_rate_limit.py`, `test_redis_rate_limit.py` | Локальная логика rate-limit и Redis Sliding Window |
+| Routing | `test_bound.py`, `test_priority_weighted.py`, `test_registry.py`, `test_router.py`, `test_router_integration.py`, `test_routing_strategies.py` | Привязка логических моделей, веса, приоритеты, least-busy, prompt-length |
+| Fallback/Circuit | `test_fallback.py`, `test_concurrent_fallback.py`, `test_circuit_backend.py`, `test_circuit_breaker.py`, `test_circuit_epoch.py`, `test_circuit_epoch_concurrency.py`, `test_resilience_integration_updated.py` | Fallback, circuit breaker, epochs и конкурентность |
+| Backend/SSE | `test_ollama.py`, `test_openai_compatible.py`, `test_streaming_adapter.py`, `test_streaming_routing.py`, `test_streaming_http.py` | Ollama и общий OpenAI-compatible адаптер, auth headers, SSE и закрытие ресурсов |
+| Health | `test_backend_health.py` | 3 failures / 2 successes, shared state, bearer probe, отключённый model-ID probe |
+| Cache | `test_cache_behavior.py`, `test_cache_policy.py` | TTL/LRU и детерминированное кеширование |
+| Metrics/Logging | `test_metrics_backend.py`, `test_observability.py` | Backend metrics, JSON logs, request_id |
+| CLI/Load | `test_cli.py`, `test_load_bench.py` | CLI и нагрузочный инструмент |
+| HTTP Gateway | `test_gateway.py` | HTTP-контракты, ошибки, валидация, JSON/SSE |
+| Docker | `test_docker_config.py`, `test_docker_artifacts.py` | YAML-конфигурация Docker моделей, профили Compose и наличие файлов |
 
-**Не добавлять на текущем этапе:** `test_model_permissions_sqlite.py` и `test_model_permissions_integration.py`, если они отсутствуют: эти тесты относятся к намеренно отложенной системе индивидуальных модельных ACL. Если эти файлы лежат в `tests/` и не проходят, их наличие означает незавершённую функцию — не нужно маскировать это отключением проверки доступа.
+## Решения по удалению
 
-**Проверить и, если подтверждено дублирование, удалить из репозитория:** файлы с именными суффиксами `*_updated.py`, `test_gateway(1).py`, `test_gateway(3).py` и подобные копии из прежних обменов. В ранее присланных файлах действительно встречались `test_router_integration_updated.py` и `test_resilience_integration_updated.py`, но **нет доказательства, что эти копии лежат в текущей папке `tests/`**. Поэтому в ZIP нет автоматического удаления. Реальный список скрипт сформирует по файлам на диске.
+**Сейчас ничего не удалять.**
 
-**Не удалять автоматически:** unit-тесты старого Token Bucket и старых весовых алгоритмов. Хотя сейчас HTTP путь использует Redis и дополнительные маршрутизаторы, тесты могут защищать самостоятельные модули, которые всё ещё находятся в кодовой базе.
+В текущем архиве есть `tests/test_resilience_integration_updated.py`, но нет соответствующего `tests/test_resilience_integration.py`. Поэтому нельзя автоматически объявлять `_updated`-файл дубликатом. Оставить его, пока не выполнено сравнение содержимого с историей Git.
 
-## Что улучшить в будущем
+Также не удалять `test_rate_limit.py`, `test_circuit_breaker.py`, `test_circuit_epoch.py` или `test_router.py` только потому, что существуют более новые интеграционные тесты: они проверяют отдельные уровни логики.
 
-1. Добрать проверку отмены HTTP-потока в условиях реального disconnect и аварийного завершения процесса: mock-based streaming tests не равны end-to-end chaos tests.
-2. Добавить отрицательные HTTP-тесты для model ACL, **когда функциональность реально будет реализована**.
-3. Проверить multi-process границы SQLite/Redis/cache и восстановление незавершённых quota reservations при crash.
-4. Добавить integration test отключения физического Ollama во время нагрузки на реальном окружении; pytest с моками подтверждает отдельные механизмы, но не весь процесс.
-5. После Docker Compose добавить smoke test запуска/завершения всего стека и сборки образа.
+Если после запуска `scripts/audit_tests.py` будут найдены дополнительные локальные файлы с суффиксами `(1)`, `(2)`, `_old`, `_updated`, сравнить их содержимое и историю Git вручную. Не отключать падающие тесты ради зелёного статуса.
 
-## Выполненные требования тестирования
+## Результаты проверок
 
-По сообщению разработчика на 06.12.2026: `255 passed`, `1 warning` (`StarletteDeprecationWarning`), суммарное покрытие `gateway` **93.25%** при необходимом минимуме **70%**. Позднее пройдены отдельные тесты пакета нагрузочного бенчмарка. Параметризация pytest увеличивает число запусков относительно количества `def test_*` в файлах — поэтому счётчик инвентаризатора не обязан совпадать с выводом pytest.
+Последний полный прогон, сообщённый пользователем до Docker-изменений: **272 passed**, 1 warning (`StarletteDeprecationWarning`), покрытие `gateway` **93,25%**.
 
-Полная проверка из корня:
+После добавления OpenAI-compatible адаптера и Docker-конфигурации выбранный regression-набор (Ollama, generic adapter, health, Docker config/artifacts) прошёл: **25 passed**. Полный `scripts/qa.sh` после наложения пакета нужно повторить на машине проекта, где установлены все зависимости и Redis.
+
+## Что осталось улучшить
+
+1. Полный прогон `bash scripts/qa.sh` после применения Docker-пакета.
+2. Smoke-test сборки Gateway image и `docker compose up`.
+3. Проверка llama.cpp и vLLM профилей по одному на RTX 3060.
+4. Интеграционный тест отключения физического бэкенда в реальном Compose-стеке.
+5. Model-level ACL для отдельных клиентских ключей — это отдельная незакрытая функция исходного ТЗ.
+
+Команды:
 
 ```bash
 uv run python scripts/audit_tests.py
 uv run python -m pytest --collect-only -q
 bash scripts/qa.sh
+docker compose config
 ```
-
-Если состав тестов менялся после создания отчёта, повтори скрипт и сравни список с `git ls-files 'tests/*.py'` — так будут видны неотслеживаемые и случайно добавленные файлы.

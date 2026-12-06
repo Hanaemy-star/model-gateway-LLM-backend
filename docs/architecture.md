@@ -40,3 +40,27 @@ JSON ASGI middleware добавляет `request_id`, считает длите�
 - Новая стратегия: выбор порядка кандидатов с учётом priority, health и физического активного счётчика; Fallback остается общей оболочкой.
 - Более точный quota reservation: модельный токенизатор/подсчёт chat-template, hard budget и механизм восстановления зависших резервов.
 - Production multi-worker: общий кеш и состояние health/circuit/active counters требуют явной межпроцессной синхронизации, локальные объекты на worker изолированы.
+
+
+## Container runtime and provider adapters
+
+The local development config (`configs/backends.yaml`) remains host-oriented and
+continues to use the user's local Ollama ports. Docker uses a separate
+`configs/backends.docker.yaml`, where service DNS names (`ollama-a`, `ollama-b`,
+`llama-cpp`, `vllm`) replace host `127.0.0.1` addresses. `REDIS_URL`,
+`GATEWAY_CONFIG_PATH`, and `GATEWAY_DB_PATH` are environment-configurable.
+
+`OllamaBackend` reuses the generic `OpenAICompatibleBackend` transport. The generic
+adapter supports JSON and SSE and reads an optional bearer token from an environment
+variable named by `api_key_env`. The key itself is never written to YAML or logs.
+The same adapter serves llama.cpp, vLLM, and OpenRouter.
+
+`BackendConfig.health_check` controls periodic `/v1/models` probes. Local llama.cpp
+and vLLM services are checked normally. OpenRouter's `openrouter/free` is a dynamic
+router alias rather than a fixed model ID, so its periodic model-ID probe is
+disabled; requests still require `OPENROUTER_API_KEY`.
+
+Docker Compose keeps model weights in named volumes. The Gateway image contains
+the Python application and locked runtime dependencies, not model weights.
+llama.cpp and vLLM are optional profiles because they compete with Ollama for the
+single 12 GB GPU.

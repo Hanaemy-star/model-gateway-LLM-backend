@@ -245,3 +245,58 @@ def test_periodic_task_can_start_and_stop_without_leaking():
 
     asyncio.run(run())
     assert calls >= 2
+
+
+def test_health_checker_sends_api_key_to_openai_compatible_probe(monkeypatch):
+    monkeypatch.setenv("HEALTH_PROBE_KEY", "health-secret")
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(200, json={"data": [{"id": "remote-model"}]})
+
+    async def run():
+        cfg = {
+            "remote": BackendConfig(
+                type="openai_compatible",
+                endpoint_url="https://remote.test/api/v1/chat/completions",
+                model="remote-model",
+                api_key_env="HEALTH_PROBE_KEY",
+            )
+        }
+        registry = BackendHealthRegistry(["remote"])
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            checker = BackendHealthChecker(client, cfg, registry)
+            await checker.check_once()
+        assert registry.is_healthy("remote")
+
+    asyncio.run(run())
+    assert len(calls) == 1
+    assert calls[0].url.path == "/api/v1/models"
+    assert calls[0].headers["authorization"] == "Bearer health-secret"
+
+
+def test_health_checker_skips_backends_with_health_check_disabled():
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        return httpx.Response(503)
+
+    async def run():
+        cfg = {
+            "cloud": BackendConfig(
+                type="openai_compatible",
+                endpoint_url="https://cloud.test/api/v1/chat/completions",
+                model="openrouter/free",
+                health_check=False,
+            )
+        }
+        registry = BackendHealthRegistry(["cloud"])
+        async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
+            checker = BackendHealthChecker(client, cfg, registry)
+            await checker.check_once()
+        assert registry.is_healthy("cloud")
+
+    asyncio.run(run())
+    assert calls == []

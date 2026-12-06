@@ -2,7 +2,7 @@
 
 Асинхронный API-шлюз на FastAPI для локальных LLM-бэкендов. Клиент отправляет стандартный `POST /v1/chat/completions`, а шлюз выбирает физический сервер, выполняет запрос и возвращает OpenAI-compatible JSON или SSE-поток. Проект предназначен для изучения инфраструктуры LLM: маршрутизации, отказоустойчивости, контроля доступа, квот и наблюдаемости.
 
-> **Текущее MVP:** два экземпляра **Ollama** с `qwen2.5:0.5b`, один HTTP API Gateway и Redis. В задании также перечислены llama.cpp, vLLM, облачный API и Qwen 1.5B — отдельные адаптеры и конфигурации для этих вариантов в текущем MVP **не реализованы**. Подробнее: [соответствие ТЗ](docs/requirements_status.md).
+> **Текущая конфигурация:** два Ollama-инстанса (Qwen2.5 0.5B и 1.5B), общий OpenAI-compatible адаптер для llama.cpp/vLLM и необязательный OpenRouter free-router. Для Docker используется отдельный `configs/backends.docker.yaml`; локальная `configs/backends.yaml` сохранена для прежнего запуска на хосте. llama.cpp и vLLM запускаются отдельными GPU-профилями Compose. Подробнее: [развёртывание](docs/docker_deployment.md) и [соответствие ТЗ](docs/requirements_status.md).
 
 ## Архитектура
 
@@ -19,6 +19,9 @@ flowchart TD
   H --> FB[Fallback + circuit breaker + metrics]
   FB --> OA[Ollama A :11434]
   FB --> OB[Ollama B :11435]
+  FB -. optional GPU profile .-> LC[llama.cpp]
+  FB -. optional GPU profile .-> VL[vLLM]
+  FB -. optional cloud .-> OR[OpenRouter]
   OA --> US[JSON / SSE streaming + usage]
   OB --> US
   US --> S[Settle quota; release reservation]
@@ -27,16 +30,17 @@ flowchart TD
   F -.-> ADM[Admin API /admin/keys]
 ```
 
-Система разделяет **логическую модель** (имя от клиента, например `qwen-auto`) и **физический бэкенд** (`ollama-a`/`ollama-b`). Конфигурация находится в [`configs/backends.yaml`](configs/backends.yaml). Все алиасы используют общее состояние Health Checker, Circuit Breaker и счётчики активных запросов физических серверов.
+Система разделяет **логическую модель** (имя от клиента, например `qwen-auto`) и **физический бэкенд** (`ollama-a`/`ollama-b`). Локальная конфигурация находится в [`configs/backends.yaml`](configs/backends.yaml), Docker-конфигурация — в [`configs/backends.docker.yaml`](configs/backends.docker.yaml). Все алиасы используют общее состояние Health Checker, Circuit Breaker и счётчики активных физических бэкендов.
 
 ## Возможности
 
+- **Адаптеры:** Ollama и общий OpenAI-compatible HTTP/SSE адаптер для llama.cpp, vLLM и hosted API (например, OpenRouter). API-ключи читаются из env, а не YAML.
 - **Маршрутизация:** weighted с приоритетами, least-busy по активным HTTP/Streaming-запросам, выбор бэкенда по длине промпта.
 - **Устойчивость:** fallback до начала потокового ответа, circuit breaker для ошибок запросов, фоновый health-check `GET /v1/models` каждые 5 секунд (исключение после 3 ошибок; восстановление после 2 успехов).
 - **API-ключи:** SHA-256 хеши случайных секретов в SQLite; Bearer authentication; права администратора для Admin API.
 - **Ограничения:** Redis Sliding Window (20/60s на API-ключ), SQLite-квоты токенов с резервированием и списанием, in-memory TTL/LRU кеш для детерминированных запросов `temperature=0`.
 - **Streaming:** `stream=true`, проксирование OpenAI-compatible SSE без накопления полного ответа; учёт usage или консервативного резерва при его отсутствии.
-- **Наблюдаемость:** Prometheus `/metrics`, JSON-логи запросов с `request_id`, метрики бэкендов, длительности и токенов.
+- **Наблюдаемость:** Prometheus `/metrics`, JSON-логи запросов с `request_id`, метрики бэкендов, длительности и токенов; Grafana dashboard поставляется через Compose.
 - **Инструменты:** `uv`, CLI, pytest/respx, Ruff, mypy (частичное покрытие), pre-commit, GitHub Actions CI.
 
 ## Требования и запуск локально (без Docker)
@@ -61,7 +65,7 @@ uv sync --locked --dev
 uv run python -m gateway serve
 ```
 
-CLI поддерживает `--port 8080` и `--host 127.0.0.1`. Это **одна команда запуска самого Gateway**, но на текущем этапе Redis и Ollama должны быть запущены отдельно. **Полный запуск всех компонентов одной командой появится после Docker Compose**; готовую контейнеризацию этот README не имитирует.
+CLI поддерживает `--port 8080` и `--host 127.0.0.1`. При локальном запуске Redis и Ollama должны быть запущены отдельно; полный стек запускается через Docker Compose (см. следующий раздел).
 
 Проверить работоспособность:
 
@@ -69,6 +73,33 @@ CLI поддерживает `--port 8080` и `--host 127.0.0.1`. Это **од�
 curl -sS http://127.0.0.1:8000/health
 curl -sS http://127.0.0.1:8000/metrics | head
 ```
+
+## Docker Compose (полный стек)
+
+Docker Compose поднимает Gateway, Redis, два Ollama-сервера, Prometheus и Grafana.
+Модельные веса хранятся в отдельных named volumes, а не внутри образа Gateway.
+
+```bash
+cp .env.example .env
+# При необходимости заполните OPENROUTER_API_KEY и смените пароль Grafana.
+./scripts/bootstrap_docker.sh
+docker compose up -d --build
+docker compose ps
+```
+
+Gateway доступен на `http://127.0.0.1:8000`, Prometheus — на
+`http://127.0.0.1:9090`, Grafana — на `http://127.0.0.1:3000`.
+Для llama.cpp или vLLM включайте только нужный GPU-профиль:
+
+```bash
+docker compose --profile llama-cpp up -d llama-cpp
+# либо
+docker compose --profile vllm up -d vllm
+```
+
+На RTX 3060 не запускайте оба дополнительных GPU-профиля одновременно без
+проверки VRAM. Подробные инструкции, создание первого admin key, проверки
+моделей и публикация в Docker Hub: [docs/docker_deployment.md](docs/docker_deployment.md).
 
 ## Первый административный ключ
 
@@ -147,7 +178,9 @@ curl -N -sS http://127.0.0.1:8000/v1/chat/completions \
 | `qwen-least-busy` | least-busy |
 | `qwen-by-length` | prompt-length; порог 256 символов |
 
-**В демо обе физические инстанции запускают 0.5B**: режим prompt-length различает серверы, но не разные размеры модели.
+В Docker-конфигурации также доступны `qwen2.5:1.5b`, `qwen-llamacpp`, `qwen-vllm`, `qwen-cloud` и `qwen-multi-backend`. Последние имена требуют запуска соответствующего профиля или настройки `OPENROUTER_API_KEY`.
+
+В локальной конфигурации `configs/backends.yaml` оба Ollama могут оставаться на 0.5B для обратной совместимости. В Docker-конфигурации `configs/backends.docker.yaml` `ollama-a` использует 0.5B, а `ollama-b` — 1.5B, поэтому Prompt Length действительно направляет короткие запросы на меньшую модель, длинные — на большую.
 
 ### Административные маршруты
 
@@ -157,7 +190,7 @@ curl -N -sS http://127.0.0.1:8000/v1/chat/completions \
 | DELETE | `/admin/keys/{id}` | Отозвать ключ (`204`) |
 | PUT | `/admin/keys/{id}/quota` | Установить общий бюджет |
 | GET | `/admin/keys/{id}/quota` | Прочитать usage / reserve |
-| GET | `/admin/backends/health` | Состояние двух бэкендов |
+| GET | `/admin/backends/health` | Состояние настроенных бэкендов |
 
 Все маршруты `/admin/*` требуют административного ключа.
 
@@ -169,9 +202,9 @@ bash scripts/qa.sh
 uv run python -m pytest -q --cov=gateway --cov-report=term-missing:skip-covered --cov-fail-under=70
 ```
 
-**Последний сообщённый результат локальной проверки (06.12.2026):** 255 passed, 1 warning, покрытие `gateway` **93,25%**. Нагрузочный модуль отдельно прошёл тесты после этого прогона; суммарное число тестов могло измениться. Предупреждение `StarletteDeprecationWarning` относится к версии `TestClient/httpx` и не является падением pytest.
+**Последний полный прогон, сообщённый до Docker-изменений (06.12.2026):** 272 passed, 1 warning, покрытие `gateway` **93,25%**. Новые/изменённые адаптеры и Docker-конфигурация отдельно проверены: 25 целевых тестов passed; после установки зависимостей нужно повторить полный `scripts/qa.sh`. Предупреждение `StarletteDeprecationWarning` относится к версии `TestClient/httpx` и не является падением pytest.
 
-GitHub Actions запускает тесты с Redis и имитацией API для health-check. Статус удалённого CI следует проверить во вкладке Actions. **Сборка и публикация Docker-образа в CI пока не добавлена.**
+GitHub Actions запускает тесты с Redis и имитацией API для health-check. После настройки `DOCKERHUB_USERNAME` (repository variable) и `DOCKERHUB_TOKEN` (repository secret) job `docker-publish` собирает и публикует образ в Docker Hub после успешных тестов.
 
 ## Нагрузочные эксперименты
 
@@ -212,6 +245,6 @@ docs/                     Architecture, measurements and limitations
 
 Подробно: [архитектурные решения](docs/architecture.md), [соответствие исходному заданию](docs/requirements_status.md), [аудит тестов](docs/test_audit.md).
 
-Ключевые ограничения MVP: один SQLite-файл (не кластерная БД), in-memory кеш (не общий между worker-процессами), не реализованы управление доступом к моделям клиента и отдельные адаптеры llama.cpp/vLLM/cloud, нет Grafana и Docker Compose на текущем шаге; `max_tokens` ограничен текущей схемой, оценка стоимости входных токенов приближённая; возможны незавершённые резервы при аварийном завершении процесса; здоровье `GET /v1/models` не гарантирует корректности генерации. До публичного размещения нужны HTTPS, безопасное управление секретами и дополнительные испытания.
+Ключевые ограничения MVP: один SQLite-файл (не кластерная БД), in-memory кеш (не общий между worker-процессами), нет model-level ACL для отдельных клиентских ключей; `max_tokens` ограничен текущей схемой, оценка стоимости входных токенов приближённая; возможны незавершённые резервы при аварийном завершении процесса; здоровье `GET /v1/models` не гарантирует корректности генерации. llama.cpp и vLLM требуют GPU и запускаются по отдельности профилями; OpenRouter free-router зависит от внешней доступности и лимитов бесплатного тарифа. До публичного размещения нужны HTTPS, безопасное управление секретами и дополнительные испытания.
 
-> **Безопасность:** ранее тестовый клиентский API-ключ был опубликован в переписке. Перед развертыванием отзовите его и выдайте новый. Для полноценной сдачи по исходному ТЗ также нужны Dockerfile, Compose и Docker Hub — это отдельный ещё не завершённый этап.
+> **Безопасность:** ранее тестовый клиентский API-ключ был опубликован в переписке. Перед демонстрацией отзовите его и выдайте новый. Dockerfile и Compose добавлены; для полного выполнения формата сдачи остаётся проверить запуск на чистом окружении и опубликовать образ в Docker Hub.

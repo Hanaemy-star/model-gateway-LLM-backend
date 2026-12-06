@@ -1,0 +1,20 @@
+# Packet 09 validation report
+
+Validated in the artifact build environment:
+- 25 targeted pytest tests passed (`test_ollama`, `test_openai_compatible`,
+  `test_backend_health`, `test_docker_config`, `test_docker_artifacts`).
+- Python compileall passed for gateway/, tests/, scripts/.
+- `bash -n scripts/bootstrap_docker.sh` passed.
+- YAML parsed: compose.yaml, Docker backend config, Prometheus config,
+  Grafana datasource/dashboard provisioning, GitHub Actions workflow.
+- Grafana dashboard JSON parsed successfully.
+
+Not validated in the artifact build environment:
+- Full repository `scripts/qa.sh` (the artifact environment lacks redis and
+  aiosqlite packages and cannot access the user's local Redis).
+- `docker compose config`, Docker image build, NVIDIA passthrough and live
+  model inference (the artifact environment has no Docker daemon).
+- Actual Docker Hub push (requires the user's Docker Hub credentials).
+
+The user's last full suite result before these changes was 272 passed and
+93.25% coverage. Repeat the full suite after applying this package.

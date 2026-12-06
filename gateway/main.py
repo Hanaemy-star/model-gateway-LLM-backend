@@ -1,5 +1,6 @@
 import httpx
 import anyio
+import os
 
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -33,9 +34,12 @@ from gateway.observability.middleware import RequestIDLoggingMiddleware
 from gateway.observability.metrics import record_tokens
 
 
-DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gateway.sqlite"
+DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gateway.sqlite"
+DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "backends.yaml"
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "backends.yaml"
+DB_PATH = Path(os.getenv("GATEWAY_DB_PATH", str(DEFAULT_DB_PATH)))
+CONFIG_PATH = Path(os.getenv("GATEWAY_CONFIG_PATH", str(DEFAULT_CONFIG_PATH)))
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
 
 DEFAULT_MAX_TOKENS = 128
 
@@ -44,7 +48,7 @@ DEFAULT_MAX_TOKENS = 128
 async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=60.0, trust_env=False) as client:
         async with Redis.from_url(
-            "redis://127.0.0.1:6379/0",
+            REDIS_URL,
             decode_responses=True,
             socket_connect_timeout=1.0,
             socket_timeout=1.0,

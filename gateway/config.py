@@ -6,9 +6,11 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class BackendConfig(BaseModel):
-    type: Literal["ollama"]
+    type: Literal["ollama", "openai_compatible"]
     endpoint_url: str = Field(min_length=1)
     model: str = Field(min_length=1)
+    api_key_env: str | None = None
+    health_check: bool = True
 
 
 class BackendRef(BaseModel):

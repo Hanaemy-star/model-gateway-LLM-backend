@@ -6,6 +6,7 @@ new tokens. Results are shared across all logical model aliases.
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
@@ -125,14 +126,33 @@ class BackendHealthChecker:
         self.probes = {
             name: (models_url(config.endpoint_url), config.model)
             for name, config in backends.items()
+            if config.health_check
         }
+        self.probe_headers: dict[str, dict[str, str]] = {}
+        for name, config in backends.items():
+            headers: dict[str, str] = {}
+            if config.api_key_env:
+                api_key = os.getenv(config.api_key_env)
+                if api_key:
+                    headers["Authorization"] = f"Bearer {api_key}"
+            self.probe_headers[name] = headers
         self._stop = asyncio.Event()
         self._task: asyncio.Task | None = None
         self._round_lock = asyncio.Lock()
 
-    async def _probe(self, name: str, url: str, model: str) -> None:
+    async def _probe(
+        self,
+        name: str,
+        url: str,
+        model: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         try:
-            response = await self.client.get(url, timeout=self.timeout_seconds)
+            response = await self.client.get(
+                url,
+                headers=headers,
+                timeout=self.timeout_seconds,
+            )
             response.raise_for_status()
             body = response.json()
             models = body.get("data", []) if isinstance(body, dict) else []
@@ -147,7 +167,10 @@ class BackendHealthChecker:
     async def check_once(self) -> None:
         async with self._round_lock:
             await asyncio.gather(
-                *(self._probe(name, url, model) for name, (url, model) in self.probes.items())
+                *(
+                    self._probe(name, url, model, self.probe_headers.get(name))
+                    for name, (url, model) in self.probes.items()
+                )
             )
 
     async def _run(self) -> None:

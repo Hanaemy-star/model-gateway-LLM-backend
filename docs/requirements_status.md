@@ -1,38 +1,45 @@
 # Соответствие исходному техническому заданию (срез 06.12.2026)
 
-**Статусы основаны на реализованных модулях и присланных пользователем тестовых/HTTP-результатах.** Неисполненные требования обозначены явно.
+Статусы отражают исходный архив проекта и изменения Docker-пакета. Результаты,
+которые требуют запуска реальных контейнеров, помечены как подготовленные, но
+не подтверждённые на машине пользователя до выполнения smoke-тестов.
 
 | Требование | Статус | Комментарий |
 |---|---|---|
-| FastAPI OpenAI-compatible proxy | ✅ | `/v1/chat/completions` non-stream/stream |
-| Адаптеры `backends/` | 🟡 | Общий интерфейс и адаптер Ollama. Отдельных llama.cpp/vLLM/cloud адаптеров нет |
-| Несколько физических LLM серверов | ✅ | Два Ollama с Qwen2.5 0.5B; Qwen 1.5B не настроена |
-| YAML alias → weighted/prioritized backends | ✅ | `configs/backends.yaml` |
-| Least Busy и Prompt Length | ✅ | Реализованы; в демо оба бэкенда с одной моделью 0.5B |
+| FastAPI OpenAI-compatible proxy | ✅ | `/v1/chat/completions`, JSON и SSE |
+| Адаптеры `backends/` | 🟢 | Ollama + общий OpenAI-compatible HTTP/SSE адаптер для llama.cpp, vLLM и hosted API |
+| Несколько физических LLM серверов | 🟢 | Docker config: Ollama Qwen2.5 0.5B и 1.5B |
+| llama.cpp | 🟡 | Compose GPU profile и конфигурация/адаптер добавлены; требуется фактический запуск |
+| vLLM | 🟡 | Compose GPU profile и конфигурация/адаптер добавлены; требуется фактический запуск |
+| Cloud API | 🟡 | OpenRouter free-router adapter/config; требует личный API key и проверки внешней доступности |
+| YAML alias → weighted/prioritized backends | ✅ | Локальная и Docker-конфигурации |
+| Least Busy и Prompt Length | ✅ | Docker Prompt Length теперь направляет short -> 0.5B, long -> 1.5B |
 | Fallback и Circuit Breaker | ✅ | Реализованы и покрыты unit/integration тестами |
-| Periodic Health Checker | ✅ | 3 failures / 2 successes, `GET /v1/models` |
-| SQLite API-key hashes + quota/usage | ✅ | Hash-only storage, transaction reserve/settle, Admin API |
-| Разрешённые клиенту модели в SQLite и управление ими | ❌ | Отложено; нет model-level ACL в действующем MVP |
+| Periodic Health Checker | ✅ | 3 failures / 2 successes; authenticated probes; динамический cloud alias исключён из model-ID probe |
+| SQLite API-key hashes + quota/usage | ✅ | Hash-only storage, reserve/settle, Admin API |
+| Разрешённые клиенту модели в SQLite и управление ими | ❌ | Model-level ACL не реализован |
 | Redis sliding window 20/60s | ✅ | Atomic Lua, per verified key ID |
 | Cache deterministic `temperature=0` | ✅ | In-memory TTL LRU; не общий между workers |
-| OpenAI-compatible streaming SSE | ✅ | Реальные HTTP тесты и curl |
-| JSON logs, request_id | ✅ | Middleware и прометеевские метрики |
+| OpenAI-compatible streaming SSE | ✅ | JSON/SSE adapter поддерживает потоковую передачу |
+| JSON logs, request_id | ✅ | Middleware и структурированные логи |
 | Prometheus метрики | ✅ | HTTP/backend/health/tokens |
-| Grafana dashboard | ❌ | Требует отдельного развертывания |
-| Нагрузочные эксперименты | 🟡 | Реальные A/B/SSE измерения; нет количественного chaos-run с выключением бэкенда |
+| Grafana dashboard | 🟢 | Provisioning и dashboard JSON добавлены; требуется открыть и проверить UI |
+| Нагрузочные эксперименты | 🟡 | Реальные A/B/SSE измерения; полноценный количественный chaos-run отдельно |
 | Dataset ShareGPT / BurstGPT | ❌ | Пока не использованы в воспроизводимых экспериментах |
 | pyproject.toml + uv.lock + CLI | ✅ | `uv`, `python -m gateway serve/check` |
-| pytest ≥70% business logic coverage | ✅ | Сообщено 93.25%, 255 passed на 06.12.2026 |
-| Ruff + mypy + pre-commit | 🟡 | Локальные проверки есть; mypy пока только на части кода |
-| GitHub Actions тесты | 🟡 | Workflow добавлен; удалённый статус не подтверждён в переписке |
-| GitHub Actions Docker image build | ❌ | Не реализовано до Docker-этапа |
-| Dockerfile, Compose v2 | ❌ | Специально оставлено для совместного занятия |
-| Docker Hub image | ❌ | На текущий момент не подтверждена публикация |
-| README с архитектурой, запуском, ограничениями | 🟡 | Этот пакет готов; полноценный one-command multi-service запуск — после Docker |
+| pytest ≥70% business logic coverage | ✅ | Последний пользовательский прогон: 272 passed, 93.25% |
+| Ruff + mypy + pre-commit | 🟡 | QA-скрипт локально проходит; mypy пока только на части кода |
+| GitHub Actions тесты | ✅ | Python CI workflow |
+| GitHub Actions Docker build/push | 🟢 | Job добавлен; запускается после тестов при настройке Docker Hub variable/secret |
+| Dockerfile, Compose v2 | 🟢 | Файлы добавлены; требуется `docker compose config`, build и smoke-test |
+| Docker Hub image | 🔴 | Не опубликован автоматически до настройки Docker Hub credentials и push |
 
-## Риски до срока сдачи
+## Важные ограничения и риски
 
-1. По тексту задания **Docker-образ в Docker Hub должен быть загружен до 23:59 06.12.2026**; Dockerfile, Compose и CI build не готовятся этим пакетом по договорённости.
-2. Текущий `gateway/main.py` и YAML используют `127.0.0.1` для Redis и Ollama; в контейнерах `localhost` указывает на **сам контейнер**. На Docker-этапе нужно вынести адреса в env/YAML и использовать сетевые имена сервисов.
-3. Публично показанный тестовый ключ `demo-client` необходимо отозвать и заменить перед публикацией проекта.
-4. Перед защитой следует проверить, что актуальный `git push` попал в **ветку main**, CI действительно зелёный, а демонстрация воспроизводится на свежем окружении.
+1. Docker Compose и модели должны быть проверены на реальном хосте. NVIDIA runtime зарегистрирован в Docker, но перед запуском нужно выполнить `docker run --rm --gpus all ... nvidia-smi`.
+2. llama.cpp и vLLM запускаются профилями и конкурируют за одну RTX 3060 12 GB. Для первой демонстрации использовать один дополнительный GPU backend за раз.
+3. OpenRouter `openrouter/free` — динамический router alias. Для него нужен `OPENROUTER_API_KEY`; он не включён в локальный routing по умолчанию.
+4. Model-level ACL для отдельных клиентов не реализован.
+5. ShareGPT/BurstGPT пока не включены в воспроизводимый benchmark.
+6. Docker Hub публикация требует Repository Variable `DOCKERHUB_USERNAME` и Secret `DOCKERHUB_TOKEN`, либо ручного `docker login/build/push`.
+7. Перед публичной демонстрацией отозвать опубликованные в переписке тестовые API keys, создать новые и не включать `.env` в Git.
