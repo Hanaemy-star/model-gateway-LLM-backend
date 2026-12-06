@@ -1,5 +1,5 @@
 from gateway.backends.base import BaseBackend
-
+from gateway.backends.stream import StreamSession
 
 class ModelBoundBackend(BaseBackend):
     def __init__(
@@ -16,3 +16,12 @@ class ModelBoundBackend(BaseBackend):
         payload_copy["model"] = self.model
 
         return await self.backend.generate(payload_copy)
+
+    async def open_stream(
+            self,
+            payload: dict,
+    ) -> StreamSession:
+        payload_copy = payload.copy()
+        payload_copy["model"] = self.model
+
+        return await self.backend.open_stream(payload_copy)
