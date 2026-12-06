@@ -1,13 +1,12 @@
+DEFAULT_MAX_TOKENS = 128
 
 
-def estimate_reservation_tokens(
-    payload: dict,
-) -> int:
-    messages = payload["messages"][0]["content"]
+def estimate_reservation_tokens(payload: dict) -> int:
+    messages = payload["messages"]
+    input_bytes = sum(
+        len(message["content"].encode("utf-8"))
+        for message in messages
+    )
 
-    m = len(messages)
-    byte_message = messages.encode("utf-8")
-
-    total_bytes = len(byte_message) + 16 * m + 32
-
-    return total_bytes
+    max_tokens = payload.get("max_tokens", DEFAULT_MAX_TOKENS)
+    return input_bytes + 16 * len(messages) + 32 + max_tokens
