@@ -31,3 +31,15 @@ async def require_api_key(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return auth
+
+async def require_admin(
+    principal: APIKeyPrincipal = Depends(require_api_key),
+) -> APIKeyPrincipal:
+
+    if not principal.is_admin:
+        raise HTTPException(
+            status_code=403,
+            detail="Admin access required",
+        )
+
+    return principal

@@ -92,3 +92,13 @@ class SQLiteAPIKeyStore:
                 (key_id,)
                 )
             await db.commit()
+
+    async def key_exists(self, key_id: int) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute(
+                "SELECT 1 FROM api_keys WHERE id = ?",
+                (key_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
+
+        return row is not None

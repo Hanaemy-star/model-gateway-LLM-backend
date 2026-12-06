@@ -19,6 +19,7 @@ from gateway.auth import require_api_key
 from gateway.storage.api_keys import APIKeyPrincipal
 from gateway.storage.quota import SQLiteQuotaStore
 from gateway.quota_policy import estimate_reservation_tokens
+from gateway.admin import router as admin_router
 
 from .schemas import ChatCompletionRequest
 
@@ -80,6 +81,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(admin_router)
 
 
 @app.get("/health")
