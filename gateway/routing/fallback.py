@@ -14,8 +14,14 @@ class FallbackRouter(BaseBackend):
         self.router = router
         self.max_attempts = router.num_backends
 
+    def _order(self, payload: dict) -> list[BaseBackend]:
+        chooser = getattr(self.router, "get_request_order", None)
+        if chooser is not None:
+            return chooser(payload)
+        return self.router.get_attempt_order()
+
     async def generate(self, payload: dict) -> dict:
-        backends_order = self.router.get_attempt_order()
+        backends_order = self._order(payload)
         if not backends_order:
             raise NoHealthyBackendsError("No healthy LLM backends")
 
@@ -34,7 +40,7 @@ class FallbackRouter(BaseBackend):
         raise RuntimeError("Unreachable fallback state")
 
     async def open_stream(self, payload: dict) -> StreamSession:
-        backends_order = self.router.get_attempt_order()
+        backends_order = self._order(payload)
         if not backends_order:
             raise NoHealthyBackendsError("No healthy LLM backends")
 
