@@ -26,6 +26,11 @@ from gateway.admin import router as admin_router
 from .schemas import ChatCompletionRequest
 
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
+from prometheus_fastapi_instrumentator import Instrumentator
+
+from gateway.observability.logging import configure_logging
+from gateway.observability.middleware import RequestIDLoggingMiddleware
+from gateway.observability.metrics import record_tokens
 
 
 DB_PATH = (
@@ -90,8 +95,14 @@ async def lifespan(app: FastAPI):
                 await health_checker.stop()
 
 
+configure_logging()
 app = FastAPI(lifespan=lifespan)
 app.include_router(admin_router)
+
+# Instrument HTTP status and latency, without registering a second /metrics URL.
+Instrumentator(excluded_handlers=["/metrics"]).instrument(app)
+# Added last to keep request_id in the context throughout the full SSE response.
+app.add_middleware(RequestIDLoggingMiddleware)
 
 
 @app.get("/health")
@@ -208,6 +219,7 @@ async def completion(
                 quota_store=quota_store,
                 reservation_id=reservation_id,
                 reserved_tokens=reserved_tokens,
+                model_name=model_name,
             ),
             media_type="text/event-stream",
             headers={
@@ -217,6 +229,7 @@ async def completion(
         )
 
     actual_tokens = reserved_tokens
+    reported_usage = False
     try:
         try:
             response = await router.generate(payload_dump)
@@ -236,6 +249,7 @@ async def completion(
                 and total_tokens >= 0
             ):
                 actual_tokens = total_tokens
+                reported_usage = True
         except (httpx.TimeoutException, httpx.NetworkError,
                 httpx.ProtocolError, httpx.HTTPStatusError) as exc:
             _raise_backend_error(exc)
@@ -244,6 +258,7 @@ async def completion(
             reservation_id=reservation_id,
             actual_tokens=actual_tokens,
         )
+        record_tokens(model_name, actual_tokens, reported_usage)
 
     if is_cacheable(payload_dump):
         key_hash = f"{principal.id}:{make_cache_key(payload_dump)}"

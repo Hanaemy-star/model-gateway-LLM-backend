@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator
 import anyio
 
 from gateway.backends.stream import StreamSession
+from gateway.observability.metrics import record_tokens
 
 
 class SSEUsageTracker:
@@ -88,6 +89,7 @@ async def relay_sse_stream(
     quota_store,
     reservation_id: str,
     reserved_tokens: int,
+    model_name: str | None = None,
 ) -> AsyncIterator[bytes]:
     tracker = SSEUsageTracker()
     finished_normally = False
@@ -112,3 +114,9 @@ async def relay_sse_stream(
                     reservation_id=reservation_id,
                     actual_tokens=actual_tokens,
                 )
+                if model_name is not None:
+                    record_tokens(
+                        model_name, actual_tokens,
+                        reported=(finished_normally and tracker.completed
+                                  and tracker.total_tokens is not None),
+                    )
