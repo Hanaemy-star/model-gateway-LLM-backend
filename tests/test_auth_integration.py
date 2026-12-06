@@ -6,6 +6,7 @@ Run: uv run python -m pytest tests/test_auth_integration.py -v
 """
 
 import asyncio
+import uuid
 
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -32,6 +33,16 @@ class FakeRouter:
         return {"id": f"reply-{self.calls}", "model": payload["model"], "choices": []}
 
 
+class AllowQuota:
+    """The real quota database has separate integration tests."""
+
+    async def reserve(self, key_id: int, tokens: int) -> str:
+        return str(uuid.uuid4())
+
+    async def settle(self, reservation_id: str, actual_tokens: int) -> bool:
+        return True
+
+
 class RecordingLimiter:
     def __init__(self):
         self.identities = []
@@ -52,6 +63,7 @@ def setup_app(tmp_path):
     router = FakeRouter()
     limiter = RecordingLimiter()
     app.state.auth_store = store
+    app.state.quota_store = AllowQuota()
     app.state.routers["qwen-auto"] = router
     app.state.rate_limiter = limiter
     app.state.cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)

@@ -1,11 +1,12 @@
 """FastAPI contract tests against the current model-aware routing pipeline.
 
 No network, Ollama or hard-coded upstream URL. The endpoint calls:
-FastAPI -> FallbackRouter -> RoundRobinRouter -> ModelBoundBackend
+FastAPI -> FallbackRouter -> PriorityWeightedRouter -> ModelBoundBackend
 -> CircuitBreakerBackend -> FakeBackend.
 """
 
 import copy
+import uuid
 
 import httpx
 import pytest
@@ -19,6 +20,7 @@ from gateway.routing.builder import build_model_routers
 from gateway.routing.circuit_breaker import CircuitBreaker
 from gateway.auth import require_api_key
 from gateway.storage.api_keys import APIKeyPrincipal
+from gateway.backends.stream import StreamSession
 
 
 REQUEST_PAYLOAD = {
@@ -49,12 +51,39 @@ class FakeBackend(BaseBackend):
     def __init__(self):
         self.calls: list[dict] = []
         self.error: Exception | None = None
+        self.stream_calls: list[dict] = []
+        self.stream_closes = 0
 
     async def generate(self, payload: dict) -> dict:
         self.calls.append(copy.deepcopy(payload))
         if self.error is not None:
             raise self.error
         return copy.deepcopy(SUCCESS_RESPONSE)
+
+    async def open_stream(self, payload: dict) -> StreamSession:
+        self.stream_calls.append(copy.deepcopy(payload))
+        if self.error is not None:
+            raise self.error
+
+        async def chunks():
+            yield b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+            yield b'data: {"choices":[],"usage":{"total_tokens":3}}\n\n'
+            yield b'data: [DONE]\n\n'
+
+        async def close():
+            self.stream_closes += 1
+
+        return StreamSession(iterator=chunks(), close=close)
+
+
+class AllowQuota:
+    """HTTP contract tests should not depend on the caller's SQLite budget."""
+
+    async def reserve(self, key_id: int, tokens: int) -> str:
+        return str(uuid.uuid4())
+
+    async def settle(self, reservation_id: str, actual_tokens: int) -> bool:
+        return True
 
 
 def http_error(status_code: int) -> httpx.HTTPStatusError:
@@ -102,15 +131,21 @@ def gateway():
     # then restore it so tests cannot influence one another.
     with TestClient(app) as client:
         original_routers = app.state.routers
+        original_quota = app.state.quota_store
+        previous_overrides = app.dependency_overrides.copy()
+        client_id = uuid.uuid4().int % 1_000_000_000
         app.state.routers = routers
+        app.state.quota_store = AllowQuota()
+        app.dependency_overrides[require_api_key] = lambda: APIKeyPrincipal(
+            id=client_id, name="gateway-test", is_admin=False
+        )
         try:
-            app.dependency_overrides[require_api_key] = lambda: APIKeyPrincipal(
-                                                          id=1, name="test-client", is_admin=False
-                                                        )
             yield client, fake_backend
-            app.dependency_overrides.clear()
         finally:
             app.state.routers = original_routers
+            app.state.quota_store = original_quota
+            app.dependency_overrides.clear()
+            app.dependency_overrides.update(previous_overrides)
 
 
 def assert_rejected_without_backend_call(gateway, payload, expected_status):
@@ -135,7 +170,9 @@ def test_successful_completion(gateway):
     assert response.status_code == 200
     assert response.json() == SUCCESS_RESPONSE
     # The model-binding decorator preserves the physical model and payload.
-    assert backend.calls == [REQUEST_PAYLOAD]
+    assert len(backend.calls) == 1
+    expected = {**REQUEST_PAYLOAD, "max_tokens": 128}
+    assert backend.calls[0] == expected
 
 
 def test_backend_connection_error(gateway):
@@ -197,7 +234,19 @@ def test_incorrect_role(gateway):
     assert_rejected_without_backend_call(gateway, payload, expected_status=422)
 
 
-def test_stream_not_supported(gateway):
-    payload = copy.deepcopy(REQUEST_PAYLOAD)
-    payload["stream"] = True
-    assert_rejected_without_backend_call(gateway, payload, expected_status=400)
+def test_stream_completes_through_gateway(gateway):
+    client, backend = gateway
+    payload = {**REQUEST_PAYLOAD, "stream": True}
+
+    response = client.post("/v1/chat/completions", json=payload)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert '"content":"Hello"' in response.text
+    assert "data: [DONE]" in response.text
+    assert backend.calls == []
+    assert len(backend.stream_calls) == 1
+    assert backend.stream_calls[0]["stream"] is True
+    assert backend.stream_calls[0]["stream_options"] == {"include_usage": True}
+    assert backend.stream_calls[0]["max_tokens"] == 128
+    assert backend.stream_closes >= 1

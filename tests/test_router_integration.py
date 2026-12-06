@@ -5,8 +5,8 @@ FastAPI -> FallbackRouter -> PriorityWeightedRouter -> ModelBoundBackend
 """
 
 import copy
-
 import uuid
+from contextlib import contextmanager
 
 import pytest
 
@@ -24,15 +24,43 @@ from gateway.routing.priority_weighted import PriorityWeightedRouter
 from gateway.auth import require_api_key
 from gateway.storage.api_keys import APIKeyPrincipal
 
+
 @pytest.fixture(autouse=True)
 def override_auth():
+    """Isolate the Redis rate-limit identity for every routing test."""
+    previous_overrides = app.dependency_overrides.copy()
     unique_id = uuid.uuid4().int % 1_000_000_000
     app.dependency_overrides[require_api_key] = lambda: APIKeyPrincipal(
         id=unique_id, name="router-test", is_admin=False
     )
-    yield
-    app.dependency_overrides.clear()
-    
+    try:
+        yield
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
+
+
+class AllowQuota:
+    """Quota policy is independently tested; routing tests focus on backends."""
+
+    async def reserve(self, key_id: int, tokens: int) -> str:
+        return str(uuid.uuid4())
+
+    async def settle(self, reservation_id: str, actual_tokens: int) -> bool:
+        return True
+
+
+@contextmanager
+def configured_test_client():
+    with TestClient(app) as client:
+        original_quota = app.state.quota_store
+        app.state.quota_store = AllowQuota()
+        try:
+            yield client
+        finally:
+            app.state.quota_store = original_quota
+
+
 class FakeBackend(BaseBackend):
     def __init__(self, name: str, error: Exception | None = None):
         self.name = name
@@ -110,7 +138,7 @@ def test_gateway_priority_weighted_integration():
     assert isinstance(routers["qwen-auto"], FallbackRouter)
     assert isinstance(routers["qwen-auto"].router, PriorityWeightedRouter)
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
@@ -146,7 +174,7 @@ def test_gateway_fallback_and_circuit_breaker_integration():
         failure_threshold=1,
     )
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
@@ -169,7 +197,7 @@ def test_aliases_share_the_same_physical_circuit_breaker():
         failure_threshold=1,
     )
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
@@ -193,7 +221,7 @@ def test_gateway_weighted_distribution_through_http_endpoint():
         weight_a=4, weight_b=1
     )
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
@@ -215,7 +243,7 @@ def test_gateway_reserve_priority_not_used_when_primary_healthy():
         priority_a=1, priority_b=2, weight_a=1, weight_b=1000
     )
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
@@ -237,7 +265,7 @@ def test_gateway_uses_reserve_after_primary_connection_failure():
         priority_a=1, priority_b=2, weight_a=1, weight_b=1000,
     )
 
-    with TestClient(app) as client:
+    with configured_test_client() as client:
         previous = app.state.routers
         app.state.routers = routers
         try:
