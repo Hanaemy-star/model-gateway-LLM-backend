@@ -45,7 +45,8 @@ class GatewayConfig(BaseModel):
                 short_name = model_config.short_backend
                 long_name = model_config.long_backend
                 if (
-                    not short_name or not long_name
+                    not short_name
+                    or not long_name
                     or short_name == long_name
                     or short_name not in names
                     or long_name not in names

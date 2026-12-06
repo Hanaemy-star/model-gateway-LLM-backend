@@ -14,10 +14,7 @@ class PriorityWeightedRouter:
     ):
         if not candidates:
             raise ValueError("At least one backend is required")
-        self.balancer = [
-            SmoothWeightedRoundRobin(group)
-            for group in group_by_priority(candidates)
-        ]
+        self.balancer = [SmoothWeightedRoundRobin(group) for group in group_by_priority(candidates)]
         self.backends = backends
         self.num_backends = len(candidates)
         self.health_registry = health_registry
@@ -28,9 +25,9 @@ class PriorityWeightedRouter:
         order_list = []
         for balancer in self.balancer:
             healthy = [
-                candidate for candidate in balancer.candidates
-                if self.health_registry is None
-                or self.health_registry.is_healthy(candidate.name)
+                candidate
+                for candidate in balancer.candidates
+                if self.health_registry is None or self.health_registry.is_healthy(candidate.name)
             ]
             if not healthy:
                 continue

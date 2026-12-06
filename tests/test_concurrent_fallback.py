@@ -37,9 +37,7 @@ def test_concurrent_requests_rotate_first_candidate():
             *(fallback.generate({"request_id": f"r{i}"}) for i in range(6))
         )
 
-        assert [response["backend"] for response in results] == [
-            "A", "B", "C", "A", "B", "C"
-        ]
+        assert [response["backend"] for response in results] == ["A", "B", "C", "A", "B", "C"]
         assert all(len(calls[f"r{i}"]) == 1 for i in range(6))
 
     asyncio.run(scenario())
@@ -102,9 +100,7 @@ def test_delayed_first_request_keeps_its_own_fallback_order():
                 await let_a_fail.wait()
                 raise httpx.ConnectError("A unavailable")
 
-        fallback = FallbackRouter(
-            RoundRobinRouter([SlowFailedA(), FakeBackend("B", calls)])
-        )
+        fallback = FallbackRouter(RoundRobinRouter([SlowFailedA(), FakeBackend("B", calls)]))
         first = asyncio.create_task(fallback.generate({"request_id": "r1"}))
         try:
             await asyncio.wait_for(first_in_a.wait(), timeout=2)

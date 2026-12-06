@@ -24,7 +24,7 @@ from gateway.storage.quota import SQLiteQuotaStore
 
 
 async def make_stores(tmp_path):
-    path = tmp_path / 'state' / 'gateway.sqlite'
+    path = tmp_path / "state" / "gateway.sqlite"
     keys = SQLiteAPIKeyStore(path)
     await keys.initialize()
     quota = SQLiteQuotaStore(path)
@@ -32,7 +32,7 @@ async def make_stores(tmp_path):
     return keys, quota, path
 
 
-async def add_client(keys, name='client'):
+async def add_client(keys, name="client"):
     raw_key = await keys.create_key(name)
     principal = await keys.authenticate(raw_key)
     assert principal is not None
@@ -50,18 +50,34 @@ def test_quota_reserve_settle_and_persist(tmp_path):
         reservation_id = await quota.reserve(client_id, 70)
         assert isinstance(reservation_id, str) and reservation_id
         snapshot = await quota.get_snapshot(client_id)
-        assert (snapshot.key_id, snapshot.token_limit, snapshot.tokens_used, snapshot.tokens_reserved) == (
-            client_id, 100, 0, 70,
+        assert (
+            snapshot.key_id,
+            snapshot.token_limit,
+            snapshot.tokens_used,
+            snapshot.tokens_reserved,
+        ) == (
+            client_id,
+            100,
+            0,
+            70,
         )
 
         assert await quota.settle(reservation_id, 45) is True
         snapshot = await quota.get_snapshot(client_id)
-        assert (snapshot.token_limit, snapshot.tokens_used, snapshot.tokens_reserved) == (100, 45, 0)
+        assert (snapshot.token_limit, snapshot.tokens_used, snapshot.tokens_reserved) == (
+            100,
+            45,
+            0,
+        )
 
         reopened = SQLiteQuotaStore(path)
         await reopened.initialize()
         persisted = await reopened.get_snapshot(client_id)
-        assert (persisted.token_limit, persisted.tokens_used, persisted.tokens_reserved) == (100, 45, 0)
+        assert (persisted.token_limit, persisted.tokens_used, persisted.tokens_reserved) == (
+            100,
+            45,
+            0,
+        )
 
     asyncio.run(scenario())
 
@@ -106,8 +122,8 @@ def test_concurrent_reservations_cannot_exceed_budget(tmp_path):
 def test_keys_have_independent_budgets(tmp_path):
     async def scenario():
         keys, quota, _ = await make_stores(tmp_path)
-        client_a = await add_client(keys, 'alice')
-        client_b = await add_client(keys, 'bob')
+        client_a = await add_client(keys, "alice")
+        client_b = await add_client(keys, "bob")
         await quota.set_limit(client_a, 50)
         await quota.set_limit(client_b, 50)
         reserve_a = await quota.reserve(client_a, 50)

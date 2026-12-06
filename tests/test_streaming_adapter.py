@@ -44,7 +44,7 @@ def test_open_stream_is_lazy_preserves_bytes_and_closes_response():
         frames = [
             b'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
             b'data: {"choices":[{"delta":{"content":"lo"}}]}\n\n',
-            b'data: [DONE]\n\n',
+            b"data: [DONE]\n\n",
         ]
         body = TrackedStream(frames)
         seen = []
@@ -53,9 +53,7 @@ def test_open_stream_is_lazy_preserves_bytes_and_closes_response():
             assert request.method == "POST"
             assert request.url == httpx.URL(UPSTREAM_URL)
             seen.append(json.loads(request.content))
-            return httpx.Response(
-                200, headers={"content-type": "text/event-stream"}, stream=body
-            )
+            return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=body)
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             adapter = OllamaBackend(client, UPSTREAM_URL)
@@ -94,7 +92,7 @@ def test_upstream_http_error_raised_before_streaming_and_connection_closed():
 
 def test_open_stream_does_not_mutate_caller_payload():
     async def scenario():
-        body = TrackedStream([b'data: [DONE]\n\n'])
+        body = TrackedStream([b"data: [DONE]\n\n"])
         captured = {}
 
         def handler(request: httpx.Request) -> httpx.Response:

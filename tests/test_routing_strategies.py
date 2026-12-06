@@ -60,27 +60,29 @@ class BlockingBackend(FakeBackend):
 
 
 def config(strategy="weighted", **options):
-    return GatewayConfig.model_validate({
-        "backends": {
-            name: {
-                "type": "ollama",
-                "endpoint_url": f"http://{name}.example/v1/chat/completions",
-                "model": f"physical-{name}",
-            }
-            for name in ("a", "b")
-        },
-        "models": {
-            alias: {
-                "strategy": strategy,
-                "backends": [
-                    {"name": "a", "priority": 1, "weight": 1},
-                    {"name": "b", "priority": 1, "weight": 1},
-                ],
-                **options,
-            }
-            for alias in ("first", "second")
-        },
-    })
+    return GatewayConfig.model_validate(
+        {
+            "backends": {
+                name: {
+                    "type": "ollama",
+                    "endpoint_url": f"http://{name}.example/v1/chat/completions",
+                    "model": f"physical-{name}",
+                }
+                for name in ("a", "b")
+            },
+            "models": {
+                alias: {
+                    "strategy": strategy,
+                    "backends": [
+                        {"name": "a", "priority": 1, "weight": 1},
+                        {"name": "b", "priority": 1, "weight": 1},
+                    ],
+                    **options,
+                }
+                for alias in ("first", "second")
+            },
+        }
+    )
 
 
 def payload(text="Hi", *, model="first"):
@@ -94,10 +96,7 @@ def test_existing_weighted_behavior_is_default_and_still_alternates():
     assert isinstance(routers["first"].router, PriorityWeightedRouter)
 
     async def scenario():
-        return [
-            (await routers["first"].generate(payload()))["backend"]
-            for _ in range(4)
-        ]
+        return [(await routers["first"].generate(payload()))["backend"] for _ in range(4)]
 
     assert asyncio.run(scenario()) == ["a", "b", "a", "b"]
 
@@ -109,10 +108,7 @@ def test_least_busy_ties_rotate_between_equal_load_backends():
     assert isinstance(routers["first"].router, LeastBusyRouter)
 
     async def scenario():
-        return [
-            (await routers["first"].generate(payload()))["backend"]
-            for _ in range(4)
-        ]
+        return [(await routers["first"].generate(payload()))["backend"] for _ in range(4)]
 
     assert asyncio.run(scenario()) == ["a", "b", "a", "b"]
 
@@ -123,7 +119,8 @@ def test_least_busy_counts_real_active_work_across_logical_aliases():
         free = FakeBackend("b")
         active = ActiveRequestRegistry(["a", "b"])
         routers = build_model_routers(
-            config("least_busy"), {"a": busy, "b": free},
+            config("least_busy"),
+            {"a": busy, "b": free},
             active_registry=active,
         )
         first = asyncio.create_task(routers["first"].generate(payload()))
@@ -181,7 +178,9 @@ def test_failed_generate_and_failed_stream_open_reset_active_count():
     async def scenario():
         state = ActiveRequestRegistry(["a"])
         broken = ActiveRequestsBackend(
-            FakeBackend("a", httpx.ConnectError("offline")), "a", state,
+            FakeBackend("a", httpx.ConnectError("offline")),
+            "a",
+            state,
         )
         with pytest.raises(httpx.ConnectError):
             await broken.generate(payload())
@@ -194,12 +193,22 @@ def test_failed_generate_and_failed_stream_open_reset_active_count():
 
 
 def test_prompt_length_all_messages_and_both_boundaries():
-    assert prompt_length({"messages": [
-        {"content": "short"}, {"content": "example"}
-    ]}) == 12
-    assert prompt_length({"messages": [
-        {"content": [{"type": "text", "text": "abc"}, {"type": "image_url", "image_url": {"url": "x"}}]}
-    ]}) == 3
+    assert prompt_length({"messages": [{"content": "short"}, {"content": "example"}]}) == 12
+    assert (
+        prompt_length(
+            {
+                "messages": [
+                    {
+                        "content": [
+                            {"type": "text", "text": "abc"},
+                            {"type": "image_url", "image_url": {"url": "x"}},
+                        ]
+                    }
+                ]
+            }
+        )
+        == 3
+    )
 
     cfg = config("prompt_length", short_backend="a", long_backend="b", prompt_threshold_chars=8)
     backends = {name: FakeBackend(name) for name in ("a", "b")}
@@ -264,8 +273,11 @@ def test_prompt_length_preserves_priority_before_preference():
     backend_a = FakeBackend("a")
     backend_b = FakeBackend("b")
     router = PromptLengthRouter(
-        refs, {"a": backend_a, "b": backend_b},
-        short_backend="a", long_backend="b", threshold_chars=3,
+        refs,
+        {"a": backend_a, "b": backend_b},
+        short_backend="a",
+        long_backend="b",
+        threshold_chars=3,
     )
     assert router.get_request_order(payload("long")) == [backend_a, backend_b]
 
@@ -289,7 +301,9 @@ def test_streaming_fallback_preserves_last_good_stream_and_releases_counters():
         }
         active = ActiveRequestRegistry(backends)
         routers = build_model_routers(
-            config("least_busy"), backends, active_registry=active,
+            config("least_busy"),
+            backends,
+            active_registry=active,
         )
         session = await routers["first"].open_stream(payload())
         assert active.snapshot() == {"a": 0, "b": 1}
@@ -301,13 +315,21 @@ def test_streaming_fallback_preserves_last_good_stream_and_releases_counters():
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("bad", [
-    {"strategy": "prompt_length"},
-    {"strategy": "prompt_length", "short_backend": "a", "long_backend": "a"},
-    {"strategy": "prompt_length", "short_backend": "a", "long_backend": "unknown"},
-    {"strategy": "nonexistent"},
-    {"strategy": "prompt_length", "short_backend": "a", "long_backend": "b", "prompt_threshold_chars": 0},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"strategy": "prompt_length"},
+        {"strategy": "prompt_length", "short_backend": "a", "long_backend": "a"},
+        {"strategy": "prompt_length", "short_backend": "a", "long_backend": "unknown"},
+        {"strategy": "nonexistent"},
+        {
+            "strategy": "prompt_length",
+            "short_backend": "a",
+            "long_backend": "b",
+            "prompt_threshold_chars": 0,
+        },
+    ],
+)
 def test_invalid_routing_configs_fail_early(bad):
     with pytest.raises(ValidationError):
         config(**bad)
@@ -315,11 +337,21 @@ def test_invalid_routing_configs_fail_early(bad):
 
 def test_duplicate_physical_candidate_is_rejected():
     cfg = {
-        "backends": {"a": {"type": "ollama", "endpoint_url": "http://a/v1/chat/completions", "model": "small"}},
-        "models": {"alias": {"backends": [
-            {"name": "a", "priority": 1, "weight": 1},
-            {"name": "a", "priority": 1, "weight": 1},
-        ]}},
+        "backends": {
+            "a": {
+                "type": "ollama",
+                "endpoint_url": "http://a/v1/chat/completions",
+                "model": "small",
+            }
+        },
+        "models": {
+            "alias": {
+                "backends": [
+                    {"name": "a", "priority": 1, "weight": 1},
+                    {"name": "a", "priority": 1, "weight": 1},
+                ]
+            }
+        },
     }
     with pytest.raises(ValidationError):
         GatewayConfig.model_validate(cfg)

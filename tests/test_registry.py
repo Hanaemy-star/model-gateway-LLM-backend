@@ -27,11 +27,7 @@ def registry() -> ModelRegistry:
                         {"name": "ollama-b", "priority": 2, "weight": 1},
                     ]
                 },
-                "qwen-small": {
-                    "backends": [
-                        {"name": "ollama-a", "priority": 1, "weight": 1}
-                    ]
-                },
+                "qwen-small": {"backends": [{"name": "ollama-a", "priority": 1, "weight": 1}]},
             },
         }
     )

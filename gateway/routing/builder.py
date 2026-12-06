@@ -37,12 +37,15 @@ def build_model_routers(
         for ref in candidates:
             physical_name = config.backends[ref.name].model
             bound_backends[ref.name] = ModelBoundBackend(
-                tracked_backends[ref.name], physical_name,
+                tracked_backends[ref.name],
+                physical_name,
             )
 
         if model_config.strategy == "least_busy":
             router = LeastBusyRouter(
-                candidates, bound_backends, active_registry,
+                candidates,
+                bound_backends,
+                active_registry,
                 health_registry=health_registry,
             )
         elif model_config.strategy == "prompt_length":
@@ -50,7 +53,8 @@ def build_model_routers(
             long_backend = model_config.long_backend
             assert short_backend is not None and long_backend is not None
             router = PromptLengthRouter(
-                candidates, bound_backends,
+                candidates,
+                bound_backends,
                 short_backend=short_backend,
                 long_backend=long_backend,
                 threshold_chars=model_config.prompt_threshold_chars,
@@ -58,7 +62,8 @@ def build_model_routers(
             )
         else:
             router = PriorityWeightedRouter(
-                candidates, bound_backends,
+                candidates,
+                bound_backends,
                 health_registry=health_registry,
             )
 

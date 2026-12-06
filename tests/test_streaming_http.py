@@ -34,12 +34,24 @@ def sse_event(obj: dict) -> bytes:
     return b"data: " + json.dumps(obj, ensure_ascii=False).encode("utf-8") + b"\n\n"
 
 
-TOKEN_EVENT = sse_event({"object": "chat.completion.chunk", "choices": [
-    {"index": 0, "delta": {"content": "Привет"}, "finish_reason": None},
-]})
-USAGE_EVENT = sse_event({"choices": [], "usage": {
-    "prompt_tokens": 4, "completion_tokens": 3, "total_tokens": 7,
-}})
+TOKEN_EVENT = sse_event(
+    {
+        "object": "chat.completion.chunk",
+        "choices": [
+            {"index": 0, "delta": {"content": "Привет"}, "finish_reason": None},
+        ],
+    }
+)
+USAGE_EVENT = sse_event(
+    {
+        "choices": [],
+        "usage": {
+            "prompt_tokens": 4,
+            "completion_tokens": 3,
+            "total_tokens": 7,
+        },
+    }
+)
 DONE_EVENT = b"data: [DONE]\n\n"
 NORMAL_STREAM = TOKEN_EVENT + USAGE_EVENT + DONE_EVENT
 
@@ -131,7 +143,7 @@ def test_usage_parser_understands_crlf_and_ignores_invalid_usage():
     valid = sse_event({"usage": {"total_tokens": 9}}).replace(b"\n", b"\r\n")
     data = first + valid + b"data: [DONE]\r\n\r\n"
     for i in range(0, len(data), 2):
-        tracker.feed(data[i:i+2])
+        tracker.feed(data[i : i + 2])
     assert tracker.total_tokens == 9
 
 
@@ -143,8 +155,9 @@ def test_streaming_http_preserves_sse_and_settles_exact_usage(tmp_path):
 
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router)
-        with client.stream("POST", "/v1/chat/completions", json=PAYLOAD,
-                           headers=ctx["headers"]) as response:
+        with client.stream(
+            "POST", "/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"]
+        ) as response:
             assert response.status_code == 200
             assert response.headers["content-type"].startswith("text/event-stream")
             received = b"".join(response.iter_bytes())
@@ -164,8 +177,7 @@ def test_stream_without_usage_charges_reservation_and_closes(tmp_path):
     router = FakeStreamRouter(chunks=[TOKEN_EVENT, DONE_EVENT])
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router)
-        response = client.post("/v1/chat/completions", json=PAYLOAD,
-                               headers=ctx["headers"])
+        response = client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
     assert response.status_code == 200
     quota = snapshot(ctx)
     assert quota.tokens_used >= PAYLOAD["max_tokens"]
@@ -177,8 +189,7 @@ def test_stream_has_no_quota_and_never_opens_upstream(tmp_path):
     router = FakeStreamRouter()
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router, quota_limit=None)
-        response = client.post("/v1/chat/completions", json=PAYLOAD,
-                               headers=ctx["headers"])
+        response = client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
     assert response.status_code == 429
     assert router.open_calls == 0
     assert snapshot(ctx) is None
@@ -188,8 +199,7 @@ def test_stream_open_connection_failure_returns_503_and_settles(tmp_path):
     router = FakeStreamRouter(open_error=httpx.ConnectError("upstream offline"))
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router)
-        response = client.post("/v1/chat/completions", json=PAYLOAD,
-                               headers=ctx["headers"])
+        response = client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
     assert response.status_code == 503  # No SSE headers were committed yet.
     quota = snapshot(ctx)
     assert quota.tokens_used >= PAYLOAD["max_tokens"]
@@ -201,10 +211,8 @@ def test_stream_is_not_cached_even_when_temperature_is_zero(tmp_path):
     router = FakeStreamRouter()
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router)
-        first = client.post("/v1/chat/completions", json=PAYLOAD,
-                            headers=ctx["headers"])
-        second = client.post("/v1/chat/completions", json=PAYLOAD,
-                             headers=ctx["headers"])
+        first = client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
+        second = client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
     assert first.status_code == second.status_code == 200
     assert router.open_calls == 2
     assert ctx["limiter"].calls == 2
@@ -218,8 +226,7 @@ def test_stream_mid_body_failure_never_leaves_pending_reservation(tmp_path):
     with TestClient(app) as client:
         ctx = setup_client(tmp_path, router)
         with pytest.raises(Exception):
-            client.post("/v1/chat/completions", json=PAYLOAD,
-                        headers=ctx["headers"])
+            client.post("/v1/chat/completions", json=PAYLOAD, headers=ctx["headers"])
     quota = snapshot(ctx)
     assert quota.tokens_reserved == 0
     assert quota.tokens_used >= PAYLOAD["max_tokens"]

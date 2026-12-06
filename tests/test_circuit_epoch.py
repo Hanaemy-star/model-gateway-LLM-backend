@@ -15,10 +15,7 @@ def test_epoch_increments_on_new_open():
 
     assert breaker.epoch == 0
 
-    with patch(
-        "gateway.routing.circuit_breaker.time.monotonic"
-    ) as clock:
-
+    with patch("gateway.routing.circuit_breaker.time.monotonic") as clock:
         clock.return_value = 100.0
 
         # Первая ошибка

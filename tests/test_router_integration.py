@@ -154,14 +154,8 @@ def test_gateway_priority_weighted_integration():
     assert len(backend_b.received_payloads) == 2
 
     # ModelBoundBackend must rewrite the logical name for each physical backend.
-    assert all(
-        payload["model"] == "physical-model-a"
-        for payload in backend_a.received_payloads
-    )
-    assert all(
-        payload["model"] == "physical-model-b"
-        for payload in backend_b.received_payloads
-    )
+    assert all(payload["model"] == "physical-model-a" for payload in backend_a.received_payloads)
+    assert all(payload["model"] == "physical-model-b" for payload in backend_b.received_payloads)
     assert all(
         payload["messages"] == [{"role": "user", "content": "Hello!"}]
         for payload in backend_a.received_payloads + backend_b.received_payloads
@@ -217,9 +211,7 @@ def test_aliases_share_the_same_physical_circuit_breaker():
 
 def test_gateway_weighted_distribution_through_http_endpoint():
     """Weights must affect actual API routing, not just isolated selection tests."""
-    routers, backend_a, backend_b, _, _ = make_routing_stack(
-        weight_a=4, weight_b=1
-    )
+    routers, backend_a, backend_b, _, _ = make_routing_stack(weight_a=4, weight_b=1)
 
     with configured_test_client() as client:
         previous = app.state.routers
@@ -230,9 +222,7 @@ def test_gateway_weighted_distribution_through_http_endpoint():
             app.state.routers = previous
 
     assert all(r.status_code == 200 for r in responses)
-    assert [r.json()["backend"] for r in responses] == (
-        ["A", "A", "B", "A", "A"] * 2
-    )
+    assert [r.json()["backend"] for r in responses] == (["A", "A", "B", "A", "A"] * 2)
     assert len(backend_a.received_payloads) == 8
     assert len(backend_b.received_payloads) == 2
 
@@ -262,7 +252,10 @@ def test_gateway_uses_reserve_after_primary_connection_failure():
     routers, backend_a, backend_b, breaker_a, _ = make_routing_stack(
         error_a=httpx.ConnectError("Primary is down"),
         failure_threshold=1,
-        priority_a=1, priority_b=2, weight_a=1, weight_b=1000,
+        priority_a=1,
+        priority_b=2,
+        weight_a=1,
+        weight_b=1000,
     )
 
     with configured_test_client() as client:

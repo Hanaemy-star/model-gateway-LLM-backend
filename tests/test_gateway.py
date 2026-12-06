@@ -68,7 +68,7 @@ class FakeBackend(BaseBackend):
         async def chunks():
             yield b'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
             yield b'data: {"choices":[],"usage":{"total_tokens":3}}\n\n'
-            yield b'data: [DONE]\n\n'
+            yield b"data: [DONE]\n\n"
 
         async def close():
             self.stream_closes += 1
@@ -111,11 +111,7 @@ def gateway():
                 }
             },
             "models": {
-                "qwen2.5:0.5b": {
-                    "backends": [
-                        {"name": "fake-ollama", "priority": 1, "weight": 1}
-                    ]
-                }
+                "qwen2.5:0.5b": {"backends": [{"name": "fake-ollama", "priority": 1, "weight": 1}]}
             },
         }
     )

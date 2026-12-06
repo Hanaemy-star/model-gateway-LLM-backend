@@ -2,9 +2,7 @@ from gateway.config import BackendRef
 
 
 class SmoothWeightedRoundRobin:
-    def __init__(self,
-                 candidates:list[BackendRef]
-                 ):
+    def __init__(self, candidates: list[BackendRef]):
         if not candidates:
             raise ValueError("At least one backend is required")
         self.candidates = list(candidates)

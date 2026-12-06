@@ -54,32 +54,39 @@ def metrics_registry(monkeypatch):
 
 
 def attempt_count(registry, backend: str, result: str) -> float:
-    return registry.get_sample_value(
-        "gateway_backend_attempts_total",
-        {"backend": backend, "result": result},
-    ) or 0.0
+    return (
+        registry.get_sample_value(
+            "gateway_backend_attempts_total",
+            {"backend": backend, "result": result},
+        )
+        or 0.0
+    )
 
 
 def duration_count(registry, backend: str) -> float:
-    return registry.get_sample_value(
-        "gateway_backend_duration_seconds_count",
-        {"backend": backend},
-    ) or 0.0
+    return (
+        registry.get_sample_value(
+            "gateway_backend_duration_seconds_count",
+            {"backend": backend},
+        )
+        or 0.0
+    )
 
 
 def duration_sum(registry, backend: str) -> float:
-    return registry.get_sample_value(
-        "gateway_backend_duration_seconds_sum",
-        {"backend": backend},
-    ) or 0.0
+    return (
+        registry.get_sample_value(
+            "gateway_backend_duration_seconds_sum",
+            {"backend": backend},
+        )
+        or 0.0
+    )
 
 
 def make_http_error(status_code: int) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "http://upstream.test/v1/chat/completions")
     response = httpx.Response(status_code=status_code, request=request)
-    return httpx.HTTPStatusError(
-        f"HTTP {status_code}", request=request, response=response
-    )
+    return httpx.HTTPStatusError(f"HTTP {status_code}", request=request, response=response)
 
 
 def test_success_returns_original_response_and_forwards_payload(metrics_registry):
@@ -150,9 +157,7 @@ def test_http_errors_count_as_errors_and_keep_status(metrics_registry, status_co
 
 def test_duration_is_observed_on_success(metrics_registry, monkeypatch):
     samples = iter([100.0, 100.25])
-    monkeypatch.setattr(
-        metrics_module, "time", SimpleNamespace(perf_counter=lambda: next(samples))
-    )
+    monkeypatch.setattr(metrics_module, "time", SimpleNamespace(perf_counter=lambda: next(samples)))
     wrapper = MetricsBackend(FakeBackend(response={"ok": True}), "ollama-a")
 
     asyncio.run(wrapper.generate({}))
@@ -163,12 +168,8 @@ def test_duration_is_observed_on_success(metrics_registry, monkeypatch):
 
 def test_duration_is_observed_on_error(metrics_registry, monkeypatch):
     samples = iter([11.0, 12.5])
-    monkeypatch.setattr(
-        metrics_module, "time", SimpleNamespace(perf_counter=lambda: next(samples))
-    )
-    wrapper = MetricsBackend(
-        FakeBackend(error=httpx.ConnectError("refused")), "ollama-b"
-    )
+    monkeypatch.setattr(metrics_module, "time", SimpleNamespace(perf_counter=lambda: next(samples)))
+    wrapper = MetricsBackend(FakeBackend(error=httpx.ConnectError("refused")), "ollama-b")
 
     with pytest.raises(httpx.ConnectError):
         asyncio.run(wrapper.generate({}))
@@ -201,9 +202,7 @@ def test_concurrent_calls_are_all_counted(metrics_registry):
                 return {"value": payload["value"]}
 
         wrapper = MetricsBackend(AsyncFakeBackend(), "ollama-a")
-        return await asyncio.gather(
-            *(wrapper.generate({"value": i}) for i in range(25))
-        )
+        return await asyncio.gather(*(wrapper.generate({"value": i}) for i in range(25)))
 
     results = asyncio.run(run())
 

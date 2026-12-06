@@ -27,9 +27,7 @@ async def test_round_robin_two_backends():
     backend_a = FakeBackend("A")
     backend_b = FakeBackend("B")
 
-    router = RoundRobinRouter(
-        backends=[backend_a, backend_b]
-    )
+    router = RoundRobinRouter(backends=[backend_a, backend_b])
 
     results = []
 
@@ -57,8 +55,12 @@ async def test_round_robin_three_backends():
         results.append(result["backend"])
 
     assert results == [
-        "A", "B", "C",
-        "A", "B", "C",
+        "A",
+        "B",
+        "C",
+        "A",
+        "B",
+        "C",
         "A",
     ]
 
@@ -76,9 +78,7 @@ async def test_router_forwards_payload():
 
     payload = {
         "model": "qwen2.5:0.5b",
-        "messages": [
-            {"role": "user", "content": "Hello!"}
-        ],
+        "messages": [{"role": "user", "content": "Hello!"}],
     }
 
     result = await router.generate(payload)

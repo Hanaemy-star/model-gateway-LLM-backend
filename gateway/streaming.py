@@ -31,7 +31,7 @@ class SSEUsageTracker:
                 break
 
             line = bytes(self.buffer[:newline]).removesuffix(b"\r")
-            del self.buffer[:newline + 1]
+            del self.buffer[: newline + 1]
 
             if not line:
                 self._finish_event()
@@ -116,7 +116,11 @@ async def relay_sse_stream(
                 )
                 if model_name is not None:
                     record_tokens(
-                        model_name, actual_tokens,
-                        reported=(finished_normally and tracker.completed
-                                  and tracker.total_tokens is not None),
+                        model_name,
+                        actual_tokens,
+                        reported=(
+                            finished_normally
+                            and tracker.completed
+                            and tracker.total_tokens is not None
+                        ),
                     )

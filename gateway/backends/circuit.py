@@ -5,15 +5,14 @@ from gateway.backends.base import BaseBackend
 from gateway.routing.circuit_breaker import CircuitBreaker
 from gateway.backends.stream import StreamSession
 
+
 # error handler
 class CircuitOpenError(httpx.ConnectError):
     pass
 
+
 class CircuitBreakerBackend(BaseBackend):
-    def __init__(self,
-                 backend: BaseBackend,
-                 breaker: CircuitBreaker
-                 ):
+    def __init__(self, backend: BaseBackend, breaker: CircuitBreaker):
 
         self.backend = backend
         self.breaker = breaker
@@ -40,7 +39,6 @@ class CircuitBreakerBackend(BaseBackend):
                 self.breaker.record_success()
             return response
         raise CircuitOpenError("Circuit breaker is OPEN")
-            
 
     async def open_stream(self, payload: dict) -> StreamSession:
         if not self.breaker.allow_request():

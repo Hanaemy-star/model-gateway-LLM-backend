@@ -101,7 +101,7 @@ def models_url(completion_url: str) -> str:
     suffix = "/v1/chat/completions"
     if not parsed.scheme or not parsed.netloc or not parsed.path.rstrip("/").endswith(suffix):
         raise ValueError(f"Unsupported OpenAI endpoint URL: {completion_url}")
-    prefix = parsed.path.rstrip("/")[:-len(suffix)]
+    prefix = parsed.path.rstrip("/")[: -len(suffix)]
     return urlunsplit((parsed.scheme, parsed.netloc, prefix + "/v1/models", "", ""))
 
 
@@ -137,8 +137,7 @@ class BackendHealthChecker:
             body = response.json()
             models = body.get("data", []) if isinstance(body, dict) else []
             ok = isinstance(models, list) and any(
-                isinstance(item, dict) and item.get("id") == model
-                for item in models
+                isinstance(item, dict) and item.get("id") == model for item in models
             )
         except (httpx.HTTPError, ValueError, TypeError) as exc:
             ok = False

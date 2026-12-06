@@ -60,8 +60,7 @@ class PromptLengthRouter(PriorityWeightedRouter):
         # Preserve priority tiers: preference operates within its own tier.
         tier = self.priorities[preferred_name]
         tier_backends = {
-            self.backends[name] for name, priority in self.priorities.items()
-            if priority == tier
+            self.backends[name] for name, priority in self.priorities.items() if priority == tier
         }
         start = next(index for index, item in enumerate(order) if item in tier_backends)
         order.remove(preferred)

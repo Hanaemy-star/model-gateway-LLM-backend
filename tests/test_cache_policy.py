@@ -81,13 +81,16 @@ def test_key_is_stable_sha256_hex():
     assert key != hashlib.sha256(b"unrelated").hexdigest()
 
 
-@pytest.mark.parametrize("change", [
-    {"model": "qwen2.5:0.5b"},
-    {"temperature": 1},
-    {"max_tokens": 31},
-    {"stream": True},
-    {"messages": [{"role": "user", "content": "Пока!"}]},
-])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"model": "qwen2.5:0.5b"},
+        {"temperature": 1},
+        {"max_tokens": 31},
+        {"stream": True},
+        {"messages": [{"role": "user", "content": "Пока!"}]},
+    ],
+)
 def test_relevant_payload_changes_key(change):
     assert make_cache_key(payload()) != make_cache_key(payload(**change))
 

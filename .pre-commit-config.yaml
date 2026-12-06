@@ -1,0 +1,23 @@
+# Local hooks run tools from the project's uv environment (versions in uv.lock).
+# Only changed Python files are reformatted; existing code is not rewritten en masse.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-lint
+        name: Ruff critical lint
+        entry: uv run --no-sync ruff check --select E9,F821,F822,F823
+        language: system
+        types_or: [python, pyi]
+
+      - id: ruff-format
+        name: Ruff format changed files
+        entry: uv run --no-sync ruff format
+        language: system
+        types_or: [python, pyi]
+
+      - id: mypy-core
+        name: mypy typed core modules
+        entry: uv run --no-sync mypy --config-file mypy.ini gateway/__main__.py gateway/backends/stream.py gateway/observability/metrics.py gateway/observability/logging.py
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi]

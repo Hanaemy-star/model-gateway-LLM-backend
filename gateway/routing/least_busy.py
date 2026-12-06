@@ -24,9 +24,9 @@ class LeastBusyRouter(PriorityWeightedRouter):
 
         for index, balancer in enumerate(self.balancer):
             healthy = [
-                candidate for candidate in balancer.candidates
-                if self.health_registry is None
-                or self.health_registry.is_healthy(candidate.name)
+                candidate
+                for candidate in balancer.candidates
+                if self.health_registry is None or self.health_registry.is_healthy(candidate.name)
             ]
             if not healthy:
                 continue

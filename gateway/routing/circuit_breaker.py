@@ -7,10 +7,9 @@ class CircuitState(str, Enum):
     OPEN = "open"
     HALF_OPEN = "half_open"
 
+
 class CircuitBreaker:
-    def __init__(self, 
-                 failure_threshold: int,
-                 recovery_timeout: float):
+    def __init__(self, failure_threshold: int, recovery_timeout: float):
         if failure_threshold <= 0:
             raise ValueError("Threshold must be greater than zero")
         if recovery_timeout <= 0:
@@ -35,7 +34,7 @@ class CircuitBreaker:
             self.state = CircuitState.OPEN
             self.opened_at = time.monotonic()
             self.epoch += 1
-         
+
     def record_success(self) -> None:
         if self.state == CircuitState.HALF_OPEN:
             self.failure_count = 0
@@ -43,7 +42,7 @@ class CircuitBreaker:
             self.opened_at = None
         elif self.state == CircuitState.CLOSED:
             self.failure_count = 0
-            
+
     def allow_request(self) -> bool:
         state = self.state
         if state == CircuitState.CLOSED:
@@ -54,4 +53,4 @@ class CircuitBreaker:
                 return True
             return False
         elif state == CircuitState.HALF_OPEN:
-            return False 
+            return False

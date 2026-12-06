@@ -4,7 +4,6 @@ from gateway.backends.stream import StreamSession
 
 
 class BaseBackend(ABC):
-
     @abstractmethod
     async def generate(self, payload: dict) -> dict:
         pass

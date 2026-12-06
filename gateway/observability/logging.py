@@ -12,20 +12,27 @@ from datetime import datetime, timezone
 
 
 request_id_context: ContextVar[str | None] = ContextVar(
-    "gateway_request_id", default=None,
+    "gateway_request_id",
+    default=None,
 )
 
 
 class JSONFormatter(logging.Formatter):
     EXTRA_FIELDS = (
-        "method", "path", "status_code", "duration_ms", "response_bytes",
-        "backend", "error_type",
+        "method",
+        "path",
+        "status_code",
+        "duration_ms",
+        "response_bytes",
+        "backend",
+        "error_type",
     )
 
     def format(self, record: logging.LogRecord) -> str:
         event = {
             "timestamp": datetime.fromtimestamp(
-                record.created, tz=timezone.utc,
+                record.created,
+                tz=timezone.utc,
             ).isoformat(timespec="milliseconds"),
             "level": record.levelname,
             "logger": record.name,

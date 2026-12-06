@@ -3,7 +3,6 @@ import math
 
 
 class TokenBucketRateLimiter:
-
     def __init__(
         self,
         capacity: int,
@@ -16,7 +15,7 @@ class TokenBucketRateLimiter:
         if isinstance(refill_rate, bool) or not isinstance(refill_rate, (int, float)):
             raise ValueError("refill_rate must be a number")
         if not math.isfinite(refill_rate) or refill_rate <= 0:
-            raise ValueError("refill_rate must be positive and finite")    
+            raise ValueError("refill_rate must be positive and finite")
         self.capacity = capacity
         self.refill_rate = refill_rate
 

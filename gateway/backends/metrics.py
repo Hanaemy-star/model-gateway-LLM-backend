@@ -18,37 +18,27 @@ BACKEND_DURATION = Histogram(
     ["backend"],
 )
 
+
 class MetricsBackend(BaseBackend):
-    def __init__(self,
-                 backend: BaseBackend,
-                 backend_name: str
-                 ):
+    def __init__(self, backend: BaseBackend, backend_name: str):
         self.backend = backend
         self.backend_name = backend_name
 
-    async def generate(self,
-                       payload: dict
-                       ) -> dict:
+    async def generate(self, payload: dict) -> dict:
         start = time.perf_counter()
 
         try:
             response = await self.backend.generate(payload)
 
-            BACKEND_ATTEMPTS.labels(backend=self.backend_name,
-                                    result="success"
-                                    ).inc()
+            BACKEND_ATTEMPTS.labels(backend=self.backend_name, result="success").inc()
             return response
         except Exception:
-            BACKEND_ATTEMPTS.labels(backend=self.backend_name,
-                                    result="error"
-                                    ).inc()
+            BACKEND_ATTEMPTS.labels(backend=self.backend_name, result="error").inc()
             raise
         finally:
             duration = time.perf_counter() - start
 
-            BACKEND_DURATION.labels(
-                            backend=self.backend_name
-                            ).observe(duration)
+            BACKEND_DURATION.labels(backend=self.backend_name).observe(duration)
 
     async def open_stream(self, payload: dict) -> StreamSession:
         start = time.perf_counter()

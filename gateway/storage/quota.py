@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from pathlib import Path
 
+
 @dataclass(frozen=True)
 class QuotaSnapshot:
     key_id: int
@@ -13,8 +14,8 @@ class QuotaSnapshot:
     tokens_used: int
     tokens_reserved: int
 
-class SQLiteQuotaStore:
 
+class SQLiteQuotaStore:
     def __init__(
         self,
         path: str | Path,
@@ -41,7 +42,7 @@ class SQLiteQuotaStore:
                 CHECK (tokens_reserved >= 0)
                 );
                 """
-                )
+            )
             await db.commit()
 
             await db.execute(
@@ -62,9 +63,9 @@ class SQLiteQuotaStore:
                 CHECK (status IN ('pending', 'settled', 'released'))
                 );
                 """
-                )
+            )
             await db.commit()
-            
+
     async def set_limit(
         self,
         key_id: int,
@@ -83,10 +84,10 @@ class SQLiteQuotaStore:
                 ON CONFLICT(key_id) DO UPDATE SET
                     token_limit = excluded.token_limit
                 """,
-                (key_id, token_limit)
-                )
+                (key_id, token_limit),
+            )
             await db.commit()
-            
+
     async def get_snapshot(
         self,
         key_id: int,
@@ -98,20 +99,19 @@ class SQLiteQuotaStore:
                 SELECT token_limit, tokens_used, tokens_reserved FROM quotas
                     WHERE key_id = ?
                 """,
-                (key_id,)
-                ) as cursor:
-
-                    row = await cursor.fetchone()
+                (key_id,),
+            ) as cursor:
+                row = await cursor.fetchone()
 
             if row is None:
                 return None
 
             return QuotaSnapshot(
-                        key_id=key_id,
-                        token_limit=row["token_limit"],
-                        tokens_used=row["tokens_used"],
-                        tokens_reserved=row["tokens_reserved"],
-                        )
+                key_id=key_id,
+                token_limit=row["token_limit"],
+                tokens_used=row["tokens_used"],
+                tokens_reserved=row["tokens_reserved"],
+            )
 
     async def reserve(
         self,
@@ -120,7 +120,7 @@ class SQLiteQuotaStore:
     ) -> str | None:
         if isinstance(tokens, bool) or not isinstance(tokens, int) or tokens <= 0:
             raise ValueError("tokens must be a positive integer")
-            
+
         async with aiosqlite.connect(self.db_path, timeout=30.0, isolation_level=None) as db:
             await db.execute("BEGIN IMMEDIATE")
             try:
@@ -128,7 +128,7 @@ class SQLiteQuotaStore:
                 async with db.execute(
                     "SELECT token_limit, tokens_used, tokens_reserved FROM quotas WHERE key_id = ?",
                     (key_id,),
-                    ) as cursor:
+                ) as cursor:
                     row = await cursor.fetchone()
 
                 if row is None:
@@ -146,10 +146,10 @@ class SQLiteQuotaStore:
                       );
                     """,
                     (tokens, key_id, tokens, key_id),
-                    ) as update_cursor:
-                        if update_cursor.rowcount == 0:
-                            await db.execute("ROLLBACK")
-                            return None
+                ) as update_cursor:
+                    if update_cursor.rowcount == 0:
+                        await db.execute("ROLLBACK")
+                        return None
 
                 reservation_id = str(uuid.uuid4())
                 await db.execute(
@@ -158,10 +158,10 @@ class SQLiteQuotaStore:
                     VALUES (?, ?, ?, 'pending')
                     """,
                     (reservation_id, key_id, tokens),
-                    )
+                )
                 await db.execute("COMMIT")
 
-                return reservation_id 
+                return reservation_id
             except Exception:
                 await db.execute("ROLLBACK")
                 raise
@@ -171,7 +171,11 @@ class SQLiteQuotaStore:
         reservation_id: str,
         actual_tokens: int,
     ) -> bool:
-        if isinstance(actual_tokens, bool) or not isinstance(actual_tokens, int) or actual_tokens < 0:
+        if (
+            isinstance(actual_tokens, bool)
+            or not isinstance(actual_tokens, int)
+            or actual_tokens < 0
+        ):
             raise ValueError("actual_tokens must be a non-negative integer")
 
         async with aiosqlite.connect(self.db_path, timeout=30.0, isolation_level=None) as db:
@@ -207,7 +211,7 @@ class SQLiteQuotaStore:
             except Exception:
                 await db.execute("ROLLBACK")
                 raise
-    
+
     async def release(
         self,
         reservation_id: str,

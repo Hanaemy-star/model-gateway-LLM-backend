@@ -1,4 +1,3 @@
-
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import (
     HTTPAuthorizationCredentials,
@@ -9,15 +8,15 @@ from gateway.storage.api_keys import APIKeyPrincipal
 
 security = HTTPBearer(auto_error=False)
 
+
 async def require_api_key(
-        request: Request,
-        credentials: HTTPAuthorizationCredentials | None = Depends(security)
+    request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(security)
 ) -> APIKeyPrincipal:
     if credentials is None or credentials.credentials is None:
         raise HTTPException(
-                 status_code=401,
-                 detail="Invalid or missing API key",
-                 headers={"WWW-Authenticate": "Bearer"},
+            status_code=401,
+            detail="Invalid or missing API key",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     raw_key = credentials.credentials
@@ -31,6 +30,7 @@ async def require_api_key(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return auth
+
 
 async def require_admin(
     principal: APIKeyPrincipal = Depends(require_api_key),

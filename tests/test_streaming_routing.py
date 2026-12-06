@@ -66,7 +66,11 @@ def test_model_bound_open_stream_uses_physical_model_without_mutation():
     async def scenario():
         backend = FakeStreamBackend()
         bound = ModelBoundBackend(backend, "qwen2.5:0.5b")
-        payload = {"model": "qwen-auto", "messages": [{"role": "user", "content": "Hi"}], "stream": True}
+        payload = {
+            "model": "qwen-auto",
+            "messages": [{"role": "user", "content": "Hi"}],
+            "stream": True,
+        }
         original = copy.deepcopy(payload)
 
         session = await bound.open_stream(payload)
@@ -98,7 +102,9 @@ def test_fallback_retries_http_503_before_stream_opens():
     async def scenario():
         request = httpx.Request("POST", "http://upstream-a/v1/chat/completions")
         response = httpx.Response(503, request=request)
-        failed = FakeStreamBackend(open_error=httpx.HTTPStatusError("unavailable", request=request, response=response))
+        failed = FakeStreamBackend(
+            open_error=httpx.HTTPStatusError("unavailable", request=request, response=response)
+        )
         healthy = FakeStreamBackend()
         router = FallbackRouter(FakePriority(failed, healthy))
 
@@ -145,7 +151,9 @@ def test_circuit_open_failure_then_blocks_new_streams():
 
 def test_metrics_and_circuit_wrappers_do_not_swallow_stream():
     async def scenario():
-        underlying = FakeStreamBackend(chunks=[b"data: one\n\n", b"data: two\n\n", b"data: [DONE]\n\n"])
+        underlying = FakeStreamBackend(
+            chunks=[b"data: one\n\n", b"data: two\n\n", b"data: [DONE]\n\n"]
+        )
         breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
         wrapped = MetricsBackend(CircuitBreakerBackend(underlying, breaker), "test-stream-routing")
 
@@ -160,7 +168,9 @@ def test_metrics_and_circuit_wrappers_do_not_swallow_stream():
 
 def test_circuit_records_network_failure_during_stream_body():
     async def scenario():
-        underlying = FakeStreamBackend(chunks=[b"data: first\n\n", httpx.ReadError("upstream disconnected")])
+        underlying = FakeStreamBackend(
+            chunks=[b"data: first\n\n", httpx.ReadError("upstream disconnected")]
+        )
         breaker = CircuitBreaker(failure_threshold=1, recovery_timeout=60.0)
         wrapped = CircuitBreakerBackend(underlying, breaker)
 

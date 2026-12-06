@@ -19,15 +19,17 @@ class RequestIDLoggingMiddleware:
         self.app = app
 
     async def __call__(
-        self, scope: Scope, receive: Receive, send: Send,
+        self,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
     ) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
         incoming_id = next(
-            (value for name, value in scope.get("headers", [])
-             if name.lower() == b"x-request-id"),
+            (value for name, value in scope.get("headers", []) if name.lower() == b"x-request-id"),
             None,
         )
         candidate = None
@@ -37,7 +39,8 @@ class RequestIDLoggingMiddleware:
             except UnicodeDecodeError:
                 pass
         request_id = (
-            candidate if candidate is not None and _VALID_REQUEST_ID.fullmatch(candidate)
+            candidate
+            if candidate is not None and _VALID_REQUEST_ID.fullmatch(candidate)
             else uuid.uuid4().hex
         )
 

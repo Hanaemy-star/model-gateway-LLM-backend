@@ -57,11 +57,14 @@ def test_unauthenticated_and_regular_user_cannot_create_keys(admin_ctx):
     ctx = admin_ctx
     client = ctx["client"]
     assert client.post("/admin/keys", json={"name": "attempt"}).status_code == 401
-    assert client.post(
-        "/admin/keys",
-        headers=ctx["user_headers"],
-        json={"name": "attempt"},
-    ).status_code == 403
+    assert (
+        client.post(
+            "/admin/keys",
+            headers=ctx["user_headers"],
+            json={"name": "attempt"},
+        ).status_code
+        == 403
+    )
 
 
 def test_admin_can_create_non_admin_key_and_raw_key_is_issued_once(admin_ctx):
@@ -94,7 +97,7 @@ def test_admin_cannot_create_other_admin_using_public_body(admin_ctx):
 
 def test_admin_sets_and_reads_quota(admin_ctx):
     ctx = admin_ctx
-    path = f'/admin/keys/{ctx["user_id"]}/quota'
+    path = f"/admin/keys/{ctx['user_id']}/quota"
     missing = ctx["client"].get(path, headers=ctx["admin_headers"])
     assert missing.status_code == 404
 
@@ -117,11 +120,9 @@ def test_admin_sets_and_reads_quota(admin_ctx):
 def test_admin_quota_rejects_bad_values_and_unknown_key(admin_ctx):
     ctx = admin_ctx
     client = ctx["client"]
-    path = f'/admin/keys/{ctx["user_id"]}/quota'
+    path = f"/admin/keys/{ctx['user_id']}/quota"
     for value in [-1, True, 2.5]:
-        response = client.put(
-            path, headers=ctx["admin_headers"], json={"token_limit": value}
-        )
+        response = client.put(path, headers=ctx["admin_headers"], json={"token_limit": value})
         assert response.status_code == 422, (value, response.text)
 
     nonexistent_id = 10_000_000
@@ -135,29 +136,24 @@ def test_admin_quota_rejects_bad_values_and_unknown_key(admin_ctx):
 
 def test_regular_user_cannot_manage_quotas(admin_ctx):
     ctx = admin_ctx
-    path = f'/admin/keys/{ctx["user_id"]}/quota'
-    assert ctx["client"].put(
-        path, headers=ctx["user_headers"], json={"token_limit": 2000}
-    ).status_code == 403
-    assert ctx["client"].get(
-        path, headers=ctx["user_headers"]
-    ).status_code == 403
+    path = f"/admin/keys/{ctx['user_id']}/quota"
+    assert (
+        ctx["client"].put(path, headers=ctx["user_headers"], json={"token_limit": 2000}).status_code
+        == 403
+    )
+    assert ctx["client"].get(path, headers=ctx["user_headers"]).status_code == 403
 
 
 def test_admin_revokes_other_key_but_not_own_key(admin_ctx):
     ctx = admin_ctx
     client = ctx["client"]
-    self_response = client.delete(
-        f'/admin/keys/{ctx["admin_id"]}', headers=ctx["admin_headers"]
-    )
+    self_response = client.delete(f"/admin/keys/{ctx['admin_id']}", headers=ctx["admin_headers"])
     assert self_response.status_code == 409, self_response.text
 
-    revoked = client.delete(
-        f'/admin/keys/{ctx["user_id"]}', headers=ctx["admin_headers"]
-    )
+    revoked = client.delete(f"/admin/keys/{ctx['user_id']}", headers=ctx["admin_headers"])
     assert revoked.status_code == 204, revoked.text
-    assert run(ctx["keys"].authenticate(ctx["user_headers"]["Authorization"].split(" ", 1)[1])) is None
+    assert (
+        run(ctx["keys"].authenticate(ctx["user_headers"]["Authorization"].split(" ", 1)[1])) is None
+    )
 
-    assert client.delete(
-        "/admin/keys/10000000", headers=ctx["admin_headers"]
-    ).status_code == 404
+    assert client.delete("/admin/keys/10000000", headers=ctx["admin_headers"]).status_code == 404

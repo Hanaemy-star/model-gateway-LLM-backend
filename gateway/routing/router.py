@@ -2,10 +2,7 @@ from gateway.backends.base import BaseBackend
 
 
 class RoundRobinRouter:
-    def __init__(
-        self,
-        backends: list[BaseBackend]
-    ):
+    def __init__(self, backends: list[BaseBackend]):
 
         if not backends:
             raise ValueError
@@ -23,7 +20,7 @@ class RoundRobinRouter:
     def get_attempt_order(self) -> list[BaseBackend]:
         index = self.index
         if index == 0:
-            self.index = (self.index + 1) % self.num_backends 
+            self.index = (self.index + 1) % self.num_backends
             return self.backends.copy()
-        self.index = (self.index + 1) % self.num_backends 
+        self.index = (self.index + 1) % self.num_backends
         return self.backends[index:] + self.backends[:index]

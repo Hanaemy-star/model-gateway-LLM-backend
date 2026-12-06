@@ -40,9 +40,7 @@ class FakeBackend(BaseBackend):
 def http_error(status: int) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "http://upstream.test/v1/chat/completions")
     response = httpx.Response(status, request=request)
-    return httpx.HTTPStatusError(
-        f"Upstream HTTP {status}", request=request, response=response
-    )
+    return httpx.HTTPStatusError(f"Upstream HTTP {status}", request=request, response=response)
 
 
 def make_protected(

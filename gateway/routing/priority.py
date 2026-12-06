@@ -1,9 +1,8 @@
 from gateway.config import BackendRef
 from collections import defaultdict
 
-def group_by_priority(
-    candidates: list[BackendRef]
-    ) -> list[list[BackendRef]]:
+
+def group_by_priority(candidates: list[BackendRef]) -> list[list[BackendRef]]:
 
     sorted_backend = sorted(candidates, key=lambda x: x.priority)
     priority_dict = defaultdict(list)

@@ -42,14 +42,24 @@ class FakeBackend(BaseBackend):
 
 def settings():
     return {
-        "a": BackendConfig(type="ollama", endpoint_url="http://a.test/v1/chat/completions", model="small"),
-        "b": BackendConfig(type="ollama", endpoint_url="http://b.test/v1/chat/completions", model="small"),
+        "a": BackendConfig(
+            type="ollama", endpoint_url="http://a.test/v1/chat/completions", model="small"
+        ),
+        "b": BackendConfig(
+            type="ollama", endpoint_url="http://b.test/v1/chat/completions", model="small"
+        ),
     }
 
 
 def test_model_urls_use_openai_compatible_path_and_preserve_api_prefix():
-    assert models_url("http://localhost:11434/v1/chat/completions") == "http://localhost:11434/v1/models"
-    assert models_url("https://example.test/llm/v1/chat/completions?x=1") == "https://example.test/llm/v1/models"
+    assert (
+        models_url("http://localhost:11434/v1/chat/completions")
+        == "http://localhost:11434/v1/models"
+    )
+    assert (
+        models_url("https://example.test/llm/v1/chat/completions?x=1")
+        == "https://example.test/llm/v1/models"
+    )
     with pytest.raises(ValueError):
         models_url("http://localhost:11434/api/generate")
 
@@ -59,7 +69,7 @@ def test_hysteresis_three_failures_two_successes_and_consecutive_streaks():
     state.record_result("a", False)
     state.record_result("a", False)
     assert state.is_healthy("a")
-    state.record_result("a", True)   # breaks the failure streak
+    state.record_result("a", True)  # breaks the failure streak
     state.record_result("a", False)
     state.record_result("a", False)
     assert state.is_healthy("a")
@@ -94,19 +104,23 @@ def test_checker_probes_each_physical_backend_once_per_round():
         assert not registry.is_healthy("b")
 
     asyncio.run(run())
-    assert Counter(calls) == Counter({
-        ("a.test", "/v1/models", "GET"): 3,
-        ("b.test", "/v1/models", "GET"): 3,
-    })
+    assert Counter(calls) == Counter(
+        {
+            ("a.test", "/v1/models", "GET"): 3,
+            ("b.test", "/v1/models", "GET"): 3,
+        }
+    )
 
 
 def test_200_without_configured_model_does_not_count_as_healthy():
     async def run():
         registry = BackendHealthRegistry(["a"])
         cfg = {"a": settings()["a"]}
-        async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda _: httpx.Response(200, json={"data": [{"id": "wrong-model"}]})
-        )) as client:
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda _: httpx.Response(200, json={"data": [{"id": "wrong-model"}]})
+            )
+        ) as client:
             checker = BackendHealthChecker(client, cfg, registry)
             for _ in range(3):
                 await checker.check_once()
@@ -170,18 +184,27 @@ def test_health_filter_preserves_priority_and_fallback_order():
 
 
 def test_shared_physical_state_between_two_logical_aliases_and_503_if_all_down():
-    cfg = GatewayConfig.model_validate({
-        "backends": {
-            name: {"type": "ollama", "model": "small", "endpoint_url": f"http://{name}.test/v1/chat/completions"}
-            for name in ("a", "b")
-        },
-        "models": {
-            alias: {"backends": [
-                {"name": "a", "priority": 1, "weight": 1},
-                {"name": "b", "priority": 1, "weight": 1},
-            ]} for alias in ("first", "second")
-        },
-    })
+    cfg = GatewayConfig.model_validate(
+        {
+            "backends": {
+                name: {
+                    "type": "ollama",
+                    "model": "small",
+                    "endpoint_url": f"http://{name}.test/v1/chat/completions",
+                }
+                for name in ("a", "b")
+            },
+            "models": {
+                alias: {
+                    "backends": [
+                        {"name": "a", "priority": 1, "weight": 1},
+                        {"name": "b", "priority": 1, "weight": 1},
+                    ]
+                }
+                for alias in ("first", "second")
+            },
+        }
+    )
     backends = {name: FakeBackend(name) for name in ("a", "b")}
     registry = BackendHealthRegistry(backends)
     routers = build_model_routers(cfg, backends, health_registry=registry)

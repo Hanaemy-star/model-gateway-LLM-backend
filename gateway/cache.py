@@ -4,10 +4,7 @@ from collections import OrderedDict
 
 
 class InMemoryTTLCache:
-    def __init__(self,
-                 ttl_seconds: float,
-                 max_entries: int
-    ):
+    def __init__(self, ttl_seconds: float, max_entries: int):
         if ttl_seconds <= 0:
             raise ValueError("time to live must be greater then zero")
         if isinstance(max_entries, bool) or not isinstance(max_entries, int):
@@ -34,4 +31,3 @@ class InMemoryTTLCache:
         self.cache_order.move_to_end(key)
         if len(self.cache_order) > self.max_entries:
             self.cache_order.popitem(last=False)
-

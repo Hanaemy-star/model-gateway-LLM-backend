@@ -34,9 +34,7 @@ class FakeBackend(BaseBackend):
 def http_error(status: int) -> httpx.HTTPStatusError:
     request = httpx.Request("POST", "http://upstream.test/v1/chat/completions")
     response = httpx.Response(status, request=request)
-    return httpx.HTTPStatusError(
-        f"Upstream returned {status}", request=request, response=response
-    )
+    return httpx.HTTPStatusError(f"Upstream returned {status}", request=request, response=response)
 
 
 def assembled_gateway(
@@ -102,10 +100,13 @@ def test_model_binding_uses_physical_model_without_mutating_input():
 
     assert original["model"] == "qwen-alias"
     assert result["model"] in ("physical-model-a", "physical-model-b")
-    assert result["model"] == {
-        "A": "physical-model-a",
-        "B": "physical-model-b",
-    }[result["backend"]]
+    assert (
+        result["model"]
+        == {
+            "A": "physical-model-a",
+            "B": "physical-model-b",
+        }[result["backend"]]
+    )
     assert sum(map(len, (raw_a.calls, raw_b.calls))) == 1
 
 

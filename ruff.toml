@@ -1,0 +1,7 @@
+# The project is being migrated to Ruff incrementally.
+# These are high-signal rules that apply across the existing codebase.
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E9", "F821", "F822", "F823"]

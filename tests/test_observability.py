@@ -51,10 +51,13 @@ def test_propagates_valid_request_id_and_logs_json_after_response():
     logger, handler, output = capture_http_logs()
     try:
         with TestClient(make_app()) as client:
-            response = client.get("/demo?secret=hidden", headers={
-                "X-Request-ID": "abc-123",
-                "Authorization": "Bearer do-not-log-me",
-            })
+            response = client.get(
+                "/demo?secret=hidden",
+                headers={
+                    "X-Request-ID": "abc-123",
+                    "Authorization": "Bearer do-not-log-me",
+                },
+            )
         assert response.status_code == 200
         assert response.headers["x-request-id"] == "abc-123"
         events = [json.loads(row) for row in output.getvalue().splitlines()]

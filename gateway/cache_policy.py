@@ -21,12 +21,13 @@ def is_cacheable(payload: dict) -> bool:
     if stream is not False:
         return False
     return True
-    
+
+
 def make_cache_key(payload: dict) -> str:
     canonic_json = json.dumps(
-                    payload,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                    ensure_ascii=False,
-                    )
+        payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
     return hashlib.sha256(canonic_json.encode("utf-8")).hexdigest()

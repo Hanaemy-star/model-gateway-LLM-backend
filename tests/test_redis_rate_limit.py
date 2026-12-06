@@ -62,9 +62,7 @@ def test_limits_are_independent_per_identity():
 def test_concurrent_requests_cannot_exceed_limit():
     async def scenario():
         async with isolated_limiter(limit=20) as limiter:
-            results = await asyncio.gather(
-                *(limiter.allow_request("client-a") for _ in range(40))
-            )
+            results = await asyncio.gather(*(limiter.allow_request("client-a") for _ in range(40)))
             assert sum(results) == 20
             assert len(results) - sum(results) == 20
 

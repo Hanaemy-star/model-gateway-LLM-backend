@@ -7,6 +7,7 @@ from gateway.config import GatewayConfig
 from gateway.routing.circuit_breaker import CircuitBreaker
 from gateway.backends.metrics import MetricsBackend
 
+
 def build_backends(
     config: GatewayConfig,
     client: httpx.AsyncClient,
@@ -18,10 +19,8 @@ def build_backends(
             backend = OllamaBackend(client, backend_config.endpoint_url)
             breaker = CircuitBreaker(failure_threshold=3, recovery_timeout=10.0)
             protected_backend = CircuitBreakerBackend(backend, breaker)
-            
+
             adapters[backend_name] = MetricsBackend(protected_backend, backend_name)
         else:
-            raise ValueError(
-                f"Неподдерживаемый тип бэкенда: {backend_config.type}"
-            )
+            raise ValueError(f"Неподдерживаемый тип бэкенда: {backend_config.type}")
     return adapters

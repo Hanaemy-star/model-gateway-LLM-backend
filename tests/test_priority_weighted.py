@@ -41,10 +41,7 @@ def ref(name: str, priority: int = 1, weight: int = 1) -> BackendRef:
 
 
 def create_router(*candidates: BackendRef, **outcomes: Exception):
-    backends = {
-        item.name: FakeBackend(item.name, outcomes.get(item.name))
-        for item in candidates
-    }
+    backends = {item.name: FakeBackend(item.name, outcomes.get(item.name)) for item in candidates}
     router = PriorityWeightedRouter(list(candidates), backends)
     return router, backends
 

@@ -76,6 +76,7 @@ def test_distinct_clients_get_distinct_keys_and_ids(tmp_path):
         assert a.id != b.id
         assert a.name == "client-A"
         assert b.name == "client-B"
+
     asyncio.run(scenario())
 
 
@@ -85,6 +86,7 @@ def test_unknown_key_and_empty_key_are_rejected(tmp_path):
         await store.initialize()
         assert await store.authenticate("does-not-exist") is None
         assert await store.authenticate("") is None
+
     asyncio.run(scenario())
 
 
@@ -97,6 +99,7 @@ def test_deactivated_key_is_rejected(tmp_path):
         assert principal is not None
         await store.deactivate_key(principal.id)
         assert await store.authenticate(raw_key) is None
+
     asyncio.run(scenario())
 
 
@@ -108,6 +111,7 @@ def test_admin_flag_is_recorded(tmp_path):
         principal = await store.authenticate(raw_key)
         assert principal is not None
         assert principal.is_admin is True
+
     asyncio.run(scenario())
 
 
@@ -117,4 +121,5 @@ def test_blank_name_is_not_accepted(tmp_path):
         await store.initialize()
         with pytest.raises(ValueError):
             await store.create_key("   ")
+
     asyncio.run(scenario())

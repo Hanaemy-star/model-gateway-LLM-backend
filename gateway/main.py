@@ -33,17 +33,9 @@ from gateway.observability.middleware import RequestIDLoggingMiddleware
 from gateway.observability.metrics import record_tokens
 
 
-DB_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "data"
-    / "gateway.sqlite"
-)
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "gateway.sqlite"
 
-CONFIG_PATH = (
-    Path(__file__).resolve().parent.parent
-    / "configs"
-    / "backends.yaml"
-)
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "configs" / "backends.yaml"
 
 DEFAULT_MAX_TOKENS = 128
 
@@ -60,12 +52,13 @@ async def lifespan(app: FastAPI):
             config = load_config(str(CONFIG_PATH))
             backends = build_backends(config, client)
             health_registry = BackendHealthRegistry(config.backends)
-            routers = build_model_routers(
-                config, backends, health_registry=health_registry
-            )
+            routers = build_model_routers(config, backends, health_registry=health_registry)
             health_checker = BackendHealthChecker(
-                client, config.backends, health_registry,
-                interval_seconds=5.0, timeout_seconds=2.0,
+                client,
+                config.backends,
+                health_registry,
+                interval_seconds=5.0,
+                timeout_seconds=2.0,
             )
             cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
 
@@ -250,8 +243,12 @@ async def completion(
             ):
                 actual_tokens = total_tokens
                 reported_usage = True
-        except (httpx.TimeoutException, httpx.NetworkError,
-                httpx.ProtocolError, httpx.HTTPStatusError) as exc:
+        except (
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.ProtocolError,
+            httpx.HTTPStatusError,
+        ) as exc:
             _raise_backend_error(exc)
     finally:
         await quota_store.settle(

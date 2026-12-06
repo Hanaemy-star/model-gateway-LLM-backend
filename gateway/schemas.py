@@ -14,8 +14,8 @@ class ChatCompletionRequest(BaseModel):
     temperature: float | None = Field(default=None, ge=0, le=2)
     stream: bool = False
     max_tokens: int | None = Field(
-            default=None,
-            ge=1,
-            le=256,
-            strict=True,
-            )
+        default=None,
+        ge=1,
+        le=256,
+        strict=True,
+    )

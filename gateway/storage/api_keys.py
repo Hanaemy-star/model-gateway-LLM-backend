@@ -6,14 +6,15 @@ from pathlib import Path
 
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class APIKeyPrincipal:
     id: int
     name: str
     is_admin: bool
 
-class SQLiteAPIKeyStore:
 
+class SQLiteAPIKeyStore:
     def __init__(self, path: str | Path):
         self.db_path = Path(path)
 
@@ -45,7 +46,7 @@ class SQLiteAPIKeyStore:
     ) -> str:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("name must be valid")
-            
+
         async with aiosqlite.connect(self.db_path) as db:
             raw_key = "gw" + secrets.token_urlsafe(32)
             key_hash = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
@@ -68,8 +69,7 @@ class SQLiteAPIKeyStore:
             async with await db.execute(
                 "SELECT id, name, is_active, is_admin FROM api_keys where key_hash = ?",
                 (key_hash,),
-                ) as cursor:
-
+            ) as cursor:
                 row = await cursor.fetchone()
 
                 if row is None:
@@ -77,20 +77,15 @@ class SQLiteAPIKeyStore:
                 if row["is_active"] == 0:
                     return None
                 return APIKeyPrincipal(
-                        id=row["id"],
-                        name=row["name"],
-                        is_admin=bool(row["is_admin"])
-                        )
+                    id=row["id"], name=row["name"], is_admin=bool(row["is_admin"])
+                )
 
     async def deactivate_key(
         self,
         key_id: int,
     ) -> None:
         async with aiosqlite.connect(self.db_path) as db:
-            await db.execute(
-                "UPDATE api_keys SET is_active = 0 WHERE id = ?",
-                (key_id,)
-                )
+            await db.execute("UPDATE api_keys SET is_active = 0 WHERE id = ?", (key_id,))
             await db.commit()
 
     async def key_exists(self, key_id: int) -> bool:

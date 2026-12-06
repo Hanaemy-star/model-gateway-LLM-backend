@@ -42,9 +42,7 @@ class FakeRouter:
         response = {
             "id": f"reply-{self.calls}",
             "model": "qwen2.5:0.5b",
-            "choices": [
-                {"index": 0, "message": {"role": "assistant", "content": "1, 2, 3, 4"}}
-            ],
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": "1, 2, 3, 4"}}],
         }
         if self.usage is not None:
             response["usage"] = {

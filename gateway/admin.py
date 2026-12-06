@@ -5,10 +5,8 @@ from dataclasses import asdict
 from gateway.auth import require_admin
 from gateway.storage.api_keys import APIKeyPrincipal
 
-router = APIRouter(
-        prefix="/admin",
-        tags=["admin"]
-        )
+router = APIRouter(prefix="/admin", tags=["admin"])
+
 
 class SetQuotaRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -17,6 +15,7 @@ class SetQuotaRequest(BaseModel):
         ge=0,
         strict=True,
     )
+
 
 class CreateKeyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -48,12 +47,9 @@ async def create_api_key(
 
     principal = await auth.authenticate(raw_key)
 
-    result = {
-        "id": principal.id,
-        "name": principal.name,
-        "api_key": raw_key
-    }
+    result = {"id": principal.id, "name": principal.name, "api_key": raw_key}
     return result
+
 
 @router.put("/keys/{key_id}/quota")
 async def set_key_quota(
@@ -84,7 +80,7 @@ async def set_key_quota(
         "key_id": snapshot.key_id,
         "token_limit": snapshot.token_limit,
         "tokens_used": snapshot.tokens_used,
-        "tokens_reserved": snapshot.tokens_reserved
+        "tokens_reserved": snapshot.tokens_reserved,
     }
     return result
 
@@ -101,21 +97,14 @@ async def deactivate_key(
     auth = request.app.state.auth_store
 
     if not await auth.key_exists(key_id):
-        raise HTTPException(
-            status_code=404,
-            detail="Key not exist"
-            )
+        raise HTTPException(status_code=404, detail="Key not exist")
 
     if key_id == admin.id:
-        raise HTTPException(
-            status_code=409,
-            detail="You try deactivate admin's key"
-            )
+        raise HTTPException(status_code=409, detail="You try deactivate admin's key")
     await auth.deactivate_key(key_id)
 
-@router.get(
-    "/keys/{key_id}/quota"
-)
+
+@router.get("/keys/{key_id}/quota")
 async def get_quota(
     key_id: int,
     request: Request,
@@ -124,19 +113,13 @@ async def get_quota(
     auth = request.app.state.auth_store
 
     if not await auth.key_exists(key_id):
-        raise HTTPException(
-            status_code=404,
-            detail="Key not exist"
-            )
+        raise HTTPException(status_code=404, detail="Key not exist")
 
     quota_store = request.app.state.quota_store
 
     snapshot = await quota_store.get_snapshot(key_id)
 
     if snapshot is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Snapshot is None"
-            )
+        raise HTTPException(status_code=404, detail="Snapshot is None")
 
     return asdict(snapshot)

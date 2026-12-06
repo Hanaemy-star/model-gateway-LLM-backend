@@ -74,11 +74,14 @@ def test_missing_or_invalid_bearer_returns_401_before_router_and_limiter(tmp_pat
     with TestClient(app) as client:
         store, router, limiter = setup_app(tmp_path)
         assert client.post("/v1/chat/completions", json=REQUEST).status_code == 401
-        assert client.post(
-            "/v1/chat/completions",
-            headers={"Authorization": "Bearer invalid-key"},
-            json=REQUEST,
-        ).status_code == 401
+        assert (
+            client.post(
+                "/v1/chat/completions",
+                headers={"Authorization": "Bearer invalid-key"},
+                json=REQUEST,
+            ).status_code
+            == 401
+        )
         assert router.calls == 0
         assert limiter.identities == []
 

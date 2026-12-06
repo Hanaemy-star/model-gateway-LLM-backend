@@ -12,10 +12,7 @@ def test_failed_probe_reopens_circuit_after_late_success():
         recovery_timeout=10,
     )
 
-    with patch(
-        "gateway.routing.circuit_breaker.time.monotonic"
-    ) as clock:
-
+    with patch("gateway.routing.circuit_breaker.time.monotonic") as clock:
         clock.return_value = 100.0
 
         for _ in range(3):
