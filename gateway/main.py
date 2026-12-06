@@ -13,12 +13,13 @@ from redis.exceptions import RedisError
 from gateway.backends.factory import build_backends
 from gateway.config import load_config
 from gateway.routing.builder import build_model_routers
+from gateway.health import BackendHealthRegistry, BackendHealthChecker
 from gateway.cache import InMemoryTTLCache
 from gateway.cache_policy import is_cacheable, make_cache_key
 from gateway.redis_rate_limit import RedisSlidingWindow
 from gateway.storage.api_keys import SQLiteAPIKeyStore, APIKeyPrincipal
 from gateway.storage.quota import SQLiteQuotaStore
-from gateway.auth import require_api_key
+from gateway.auth import require_api_key, require_admin
 from gateway.quota_policy import estimate_reservation_tokens
 from gateway.streaming import relay_sse_stream
 from gateway.admin import router as admin_router
@@ -53,7 +54,14 @@ async def lifespan(app: FastAPI):
         ) as redis:
             config = load_config(str(CONFIG_PATH))
             backends = build_backends(config, client)
-            routers = build_model_routers(config, backends)
+            health_registry = BackendHealthRegistry(config.backends)
+            routers = build_model_routers(
+                config, backends, health_registry=health_registry
+            )
+            health_checker = BackendHealthChecker(
+                client, config.backends, health_registry,
+                interval_seconds=5.0, timeout_seconds=2.0,
+            )
             cache = InMemoryTTLCache(ttl_seconds=60, max_entries=100)
 
             auth_store = SQLiteAPIKeyStore(DB_PATH)
@@ -61,6 +69,7 @@ async def lifespan(app: FastAPI):
             quota_store = SQLiteQuotaStore(DB_PATH)
             await quota_store.initialize()
 
+            app.state.health_registry = health_registry
             app.state.routers = routers
             app.state.config = config
             app.state.cache = cache
@@ -74,7 +83,11 @@ async def lifespan(app: FastAPI):
                 limit=20,
                 window_seconds=60,
             )
-            yield
+            health_checker.start()
+            try:
+                yield
+            finally:
+                await health_checker.stop()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -84,6 +97,14 @@ app.include_router(admin_router)
 @app.get("/health")
 async def health():
     return {"status": "ok", "service": "llm-gateway"}
+
+
+@app.get("/admin/backends/health")
+async def backend_health(
+    request: Request,
+    admin: APIKeyPrincipal = Depends(require_admin),
+):
+    return {"backends": request.app.state.health_registry.snapshot()}
 
 
 def _raise_backend_error(exc: Exception) -> None:
