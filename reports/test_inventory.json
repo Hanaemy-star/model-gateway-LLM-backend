@@ -1,0 +1,497 @@
+{
+  "root": "/home/hanaemy/gateway-llm-backend",
+  "test_files": 33,
+  "test_functions_without_parametrization_expansion": 224,
+  "files": [
+    {
+      "file": "tests/test_admin_api.py",
+      "group": "API, auth, quotas",
+      "test_functions": 7,
+      "tests": [
+        "test_admin_can_create_non_admin_key_and_raw_key_is_issued_once",
+        "test_admin_cannot_create_other_admin_using_public_body",
+        "test_admin_quota_rejects_bad_values_and_unknown_key",
+        "test_admin_revokes_other_key_but_not_own_key",
+        "test_admin_sets_and_reads_quota",
+        "test_regular_user_cannot_manage_quotas",
+        "test_unauthenticated_and_regular_user_cannot_create_keys"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_api_keys_sqlite.py",
+      "group": "API, auth, quotas",
+      "test_functions": 7,
+      "tests": [
+        "test_admin_flag_is_recorded",
+        "test_blank_name_is_not_accepted",
+        "test_create_key_authenticate_and_persist",
+        "test_deactivated_key_is_rejected",
+        "test_distinct_clients_get_distinct_keys_and_ids",
+        "test_raw_key_is_not_stored_in_sqlite",
+        "test_unknown_key_and_empty_key_are_rejected"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_auth_integration.py",
+      "group": "API, auth, quotas",
+      "test_functions": 4,
+      "tests": [
+        "test_missing_or_invalid_bearer_returns_401_before_router_and_limiter",
+        "test_redis_failure_returns_503_not_500",
+        "test_two_clients_use_distinct_rate_limit_identities_and_cache_namespaces",
+        "test_valid_key_succeeds_and_deactivated_key_fails"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_backend_health.py",
+      "group": "Health",
+      "test_functions": 9,
+      "tests": [
+        "test_200_without_configured_model_does_not_count_as_healthy",
+        "test_checker_probes_each_physical_backend_once_per_round",
+        "test_health_aware_weighted_router_preserves_order_when_healthy",
+        "test_health_filter_preserves_priority_and_fallback_order",
+        "test_hysteresis_three_failures_two_successes_and_consecutive_streaks",
+        "test_model_urls_use_openai_compatible_path_and_preserve_api_prefix",
+        "test_periodic_task_can_start_and_stop_without_leaking",
+        "test_shared_physical_state_between_two_logical_aliases_and_503_if_all_down",
+        "test_unhealthy_backend_is_recovered_by_background_probes_alone"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_bound.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 3,
+      "tests": [
+        "test_does_not_mutate_original_payload",
+        "test_preserves_inner_backend_errors",
+        "test_rewrites_model_and_delegates_to_backend"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_cache_behavior.py",
+      "group": "Cache",
+      "test_functions": 9,
+      "tests": [
+        "test_cache_miss",
+        "test_get_returns_defensive_deep_copy",
+        "test_lru_read_moves_key_to_end",
+        "test_put_and_get",
+        "test_put_existing_key_refreshes_lru_position",
+        "test_put_stores_defensive_deep_copy",
+        "test_reject_fractional_capacity",
+        "test_reject_invalid_cache_settings",
+        "test_ttl_expiration_without_sleep"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_cache_policy.py",
+      "group": "Cache",
+      "test_functions": 11,
+      "tests": [
+        "test_eligible_deterministic_nonstreaming_requests",
+        "test_explicit_false_stream_is_required",
+        "test_explicit_temperature_is_required",
+        "test_ineligible_temperatures",
+        "test_key_generation_does_not_mutate_payload",
+        "test_key_ignores_json_object_key_order",
+        "test_key_is_stable_sha256_hex",
+        "test_message_order_changes_key",
+        "test_no_model_or_messages_is_not_cacheable",
+        "test_relevant_payload_changes_key",
+        "test_streaming_and_invalid_stream_values_are_not_cached"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_circuit_backend.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 12,
+      "tests": [
+        "test_decorator_obeys_backend_interface_and_fallback_error_contract",
+        "test_failed_half_open_probe_reopens_and_resets_recovery_timer",
+        "test_healthy_request_delegates_response_without_changing_payload",
+        "test_http_400_during_half_open_probe_closes_but_preserves_http_error",
+        "test_network_failure_counts_and_preserves_original_exception",
+        "test_non_temporary_http_status_propagates_but_does_not_count",
+        "test_only_one_probe_allowed_while_half_open_request_is_in_flight",
+        "test_open_circuit_rejects_without_calling_backend_or_counting_failure",
+        "test_success_after_error_resets_consecutive_failure_count",
+        "test_successful_half_open_probe_closes_circuit",
+        "test_temporary_http_status_counts_as_failure",
+        "test_two_wrappers_with_one_shared_breaker_share_failure_state"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_circuit_breaker.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 1,
+      "tests": [
+        "test_failed_probe_reopens_circuit_after_late_success"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_circuit_epoch.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 1,
+      "tests": [
+        "test_epoch_increments_on_new_open"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_circuit_epoch_concurrency.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 3,
+      "tests": [
+        "test_old_response_cannot_modify_a_recovered_closed_circuit",
+        "test_old_success_cannot_cancel_a_failed_probe_and_reset_recovery_timer",
+        "test_stale_response_cannot_finish_half_open_probe"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_cli.py",
+      "group": "Infrastructure and benchmarks",
+      "test_functions": 5,
+      "tests": [
+        "test_check_propagates_exit_code",
+        "test_check_runs_pytest_with_coverage",
+        "test_serve_rejects_bad_port",
+        "test_serve_reload_flag",
+        "test_serve_starts_expected_app"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_concurrent_fallback.py",
+      "group": "Other",
+      "test_functions": 3,
+      "tests": [
+        "test_concurrent_requests_rotate_first_candidate",
+        "test_delayed_first_request_keeps_its_own_fallback_order",
+        "test_interleaved_fallback_never_retries_the_same_backend"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_fallback.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 6,
+      "tests": [
+        "test_all_connection_errors_propagate_original_exception",
+        "test_all_http_504_propagate_last_error",
+        "test_http_400_does_not_retry",
+        "test_retry_connection_error_then_success",
+        "test_retry_http_503_then_success",
+        "test_timeout_retries_next_backend"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_gateway.py",
+      "group": "Infrastructure and benchmarks",
+      "test_functions": 11,
+      "tests": [
+        "test_backend_connection_error",
+        "test_backend_http_error_mapping",
+        "test_backend_timeout",
+        "test_empty_messages",
+        "test_health",
+        "test_incorrect_role",
+        "test_incorrect_temperature",
+        "test_missing_model",
+        "test_stream_completes_through_gateway",
+        "test_successful_completion",
+        "test_unknown_model_returns_404"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_load_bench.py",
+      "group": "Infrastructure and benchmarks",
+      "test_functions": 10,
+      "tests": [
+        "test_invalid_benchmark_inputs_are_rejected",
+        "test_markdown_summary_is_built_from_reports",
+        "test_missing_done_is_recorded_as_failed_stream",
+        "test_percentiles_are_nearest_rank_and_tolerate_empty_samples",
+        "test_prometheus_attempts_parsing_and_counter_deltas",
+        "test_rate_limit_is_not_mistaken_for_successful_inference",
+        "test_real_http_shape_with_mock_transport_and_no_secrets_in_reports",
+        "test_require_two_healthy_backends_fails_early",
+        "test_sse_response_tracks_first_content_usage_and_done",
+        "test_summary_uses_measured_values_not_mock_hardcoded"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_metrics_backend.py",
+      "group": "Observability",
+      "test_functions": 9,
+      "tests": [
+        "test_cancelled_request_is_not_counted_as_backend_error",
+        "test_concurrent_calls_are_all_counted",
+        "test_duration_is_observed_on_error",
+        "test_duration_is_observed_on_success",
+        "test_errors_are_propagated_and_counted",
+        "test_http_errors_count_as_errors_and_keep_status",
+        "test_metrics_are_separated_by_physical_backend",
+        "test_success_counter_increments_once_per_call",
+        "test_success_returns_original_response_and_forwards_payload"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_observability.py",
+      "group": "Observability",
+      "test_functions": 6,
+      "tests": [
+        "test_4xx_is_logged_with_original_status",
+        "test_invalid_request_id_is_replaced",
+        "test_propagates_valid_request_id_and_logs_json_after_response",
+        "test_request_context_is_reset_after_processing",
+        "test_stream_logs_once_after_full_response_and_exposes_request_id",
+        "test_token_metrics_exposes_source_without_raw_prompt"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_ollama.py",
+      "group": "Streaming",
+      "test_functions": 3,
+      "tests": [
+        "test_generate_connection_error",
+        "test_generate_http_error",
+        "test_generate_success"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_priority_weighted.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 17,
+      "tests": [
+        "test_concurrent_fallback_calls_keep_unique_per_request_order",
+        "test_each_priority_group_keeps_its_own_smooth_weighted_state",
+        "test_empty_candidate_list_raises_value_error",
+        "test_equal_weights_alternate_and_preserve_input_tie_break",
+        "test_every_order_contains_each_candidate_exactly_once",
+        "test_fallback_enters_reserve_only_after_all_primary_backends_fail",
+        "test_fallback_retries_remaining_primary_before_reserve",
+        "test_fallback_stops_on_first_success_without_touching_reserve",
+        "test_get_attempt_order_returns_new_list_not_internal_mutable_state",
+        "test_high_weight_at_lower_priority_never_overrides_priority",
+        "test_num_backends_matches_candidate_count",
+        "test_one_backend_is_always_selected",
+        "test_original_candidate_list_and_models_are_unchanged",
+        "test_priority_groups_are_sorted_and_ties_preserve_original_order",
+        "test_router_does_not_send_requests_when_only_building_attempt_order",
+        "test_smooth_weighted_distribution_in_first_position",
+        "test_two_router_instances_do_not_share_smooth_weighted_state"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_quota_integration.py",
+      "group": "API, auth, quotas",
+      "test_functions": 9,
+      "tests": [
+        "test_actual_usage_larger_than_reservation_is_not_discarded",
+        "test_cache_hit_does_not_charge_quota_again",
+        "test_insufficient_quota_prevents_generation",
+        "test_invalid_max_tokens_is_rejected_before_backend_and_quota",
+        "test_missing_usage_is_charged_conservatively_and_never_leaves_pending_reservation",
+        "test_omitted_max_tokens_gets_safe_default_before_backend",
+        "test_successful_request_settles_real_usage_and_clears_reservation",
+        "test_upstream_timeout_is_accounted_conservatively_and_returns_504",
+        "test_without_quota_is_429_and_does_not_call_backend"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_quota_policy_regression.py",
+      "group": "API, auth, quotas",
+      "test_functions": 2,
+      "tests": [
+        "test_reservation_counts_all_messages_and_output_budget",
+        "test_reservation_uses_default_max_tokens"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_quota_store.py",
+      "group": "API, auth, quotas",
+      "test_functions": 8,
+      "tests": [
+        "test_concurrent_reservations_cannot_exceed_budget",
+        "test_invalid_token_amounts_are_rejected",
+        "test_keys_have_independent_budgets",
+        "test_quota_reserve_settle_and_persist",
+        "test_reservation_prevents_overspending_and_release_restores_budget",
+        "test_revoked_client_cannot_reserve_new_tokens",
+        "test_set_limit_preserves_spent_tokens_and_can_block_new_requests",
+        "test_settle_and_release_are_idempotent_and_overage_is_accounted"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_rate_limit.py",
+      "group": "API, auth, quotas",
+      "test_functions": 9,
+      "tests": [
+        "test_first_requests_use_initial_capacity",
+        "test_independent_limiter_instances",
+        "test_no_refill_without_elapsed_time",
+        "test_one_second_refills_one_token",
+        "test_partial_refill_accumulates_between_calls",
+        "test_refill_never_exceeds_capacity",
+        "test_reject_invalid_capacity",
+        "test_reject_invalid_refill_rate",
+        "test_rejected_calls_do_not_consume_tokens"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_redis_rate_limit.py",
+      "group": "API, auth, quotas",
+      "test_functions": 5,
+      "tests": [
+        "test_concurrent_requests_cannot_exceed_limit",
+        "test_configuration_validation",
+        "test_first_twenty_allowed_twenty_first_rejected",
+        "test_limits_are_independent_per_identity",
+        "test_window_recovers_after_time_passes"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_registry.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 4,
+      "tests": [
+        "test_different_logical_model_has_own_candidates",
+        "test_get_candidates_preserves_priority_and_weight",
+        "test_get_candidates_returns_matching_backends",
+        "test_unknown_model_raises_key_error"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_resilience_integration_updated.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 7,
+      "tests": [
+        "test_all_servers_offline_exhausts_fallback_and_raises",
+        "test_fallback_keeps_serving_when_one_server_is_down",
+        "test_http_400_does_not_trigger_fallback",
+        "test_http_503_counts_failure_and_retries_other_server",
+        "test_model_binding_uses_physical_model_without_mutating_input",
+        "test_routers_are_built_for_both_logical_models",
+        "test_two_logical_aliases_share_the_physical_circuit_state"
+      ],
+      "review_candidate": true
+    },
+    {
+      "file": "tests/test_router.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 4,
+      "tests": [
+        "test_round_robin_three_backends",
+        "test_round_robin_two_backends",
+        "test_router_empty_backends",
+        "test_router_forwards_payload"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_router_integration.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 6,
+      "tests": [
+        "test_aliases_share_the_same_physical_circuit_breaker",
+        "test_gateway_fallback_and_circuit_breaker_integration",
+        "test_gateway_priority_weighted_integration",
+        "test_gateway_reserve_priority_not_used_when_primary_healthy",
+        "test_gateway_uses_reserve_after_primary_connection_failure",
+        "test_gateway_weighted_distribution_through_http_endpoint"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_routing_strategies.py",
+      "group": "Routing, fallback, circuit",
+      "test_functions": 15,
+      "tests": [
+        "test_duplicate_physical_candidate_is_rejected",
+        "test_existing_weighted_behavior_is_default_and_still_alternates",
+        "test_failed_generate_and_failed_stream_open_reset_active_count",
+        "test_fallback_still_retries_on_connection_failure_under_new_strategies",
+        "test_invalid_routing_configs_fail_early",
+        "test_least_busy_counts_real_active_work_across_logical_aliases",
+        "test_least_busy_does_not_send_requests_to_unhealthy_backend",
+        "test_least_busy_ties_rotate_between_equal_load_backends",
+        "test_no_healthy_backends_raise_in_both_strategies",
+        "test_open_stream_remains_active_until_closed_even_before_reading",
+        "test_prompt_length_all_messages_and_both_boundaries",
+        "test_prompt_length_falls_back_if_selected_backend_unhealthy",
+        "test_prompt_length_preserves_priority_before_preference",
+        "test_streaming_active_during_iteration_and_freed_on_success",
+        "test_streaming_fallback_preserves_last_good_stream_and_releases_counters"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_streaming_adapter.py",
+      "group": "Streaming",
+      "test_functions": 3,
+      "tests": [
+        "test_open_stream_does_not_mutate_caller_payload",
+        "test_open_stream_is_lazy_preserves_bytes_and_closes_response",
+        "test_upstream_http_error_raised_before_streaming_and_connection_closed"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_streaming_http.py",
+      "group": "Streaming",
+      "test_functions": 8,
+      "tests": [
+        "test_stream_has_no_quota_and_never_opens_upstream",
+        "test_stream_is_not_cached_even_when_temperature_is_zero",
+        "test_stream_mid_body_failure_never_leaves_pending_reservation",
+        "test_stream_open_connection_failure_returns_503_and_settles",
+        "test_stream_without_usage_charges_reservation_and_closes",
+        "test_streaming_http_preserves_sse_and_settles_exact_usage",
+        "test_usage_parser_reads_arbitrarily_split_utf8_sse_events",
+        "test_usage_parser_understands_crlf_and_ignores_invalid_usage"
+      ],
+      "review_candidate": false
+    },
+    {
+      "file": "tests/test_streaming_routing.py",
+      "group": "Streaming",
+      "test_functions": 7,
+      "tests": [
+        "test_circuit_open_failure_then_blocks_new_streams",
+        "test_circuit_records_network_failure_during_stream_body",
+        "test_fallback_retries_before_stream_opens",
+        "test_fallback_retries_http_503_before_stream_opens",
+        "test_metrics_and_circuit_wrappers_do_not_swallow_stream",
+        "test_model_bound_open_stream_uses_physical_model_without_mutation",
+        "test_no_fallback_after_stream_is_open_even_if_body_fails"
+      ],
+      "review_candidate": false
+    }
+  ],
+  "identical_test_bodies": [],
+  "parse_errors": []
+}
