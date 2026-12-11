@@ -1,83 +1,168 @@
-# LLM Gateway — multi-backend OpenAI-compatible API
+# LLM Gateway
 
-Асинхронный LLM-шлюз на FastAPI для управления несколькими серверами генерации через **один HTTP API**. API поддерживает JSON-ответы и SSE, маршрутизацию, отказоустойчивость, API-ключи и квоты SQLite, Redis Sliding Window, кэширование и наблюдаемость.
+**Единый OpenAI-совместимый API для нескольких LLM-бэкендов.**
+
+LLM Gateway — асинхронный сервис на **FastAPI**, который принимает запросы на генерацию текста и распределяет их между подключёнными моделями. Клиент работает с одним HTTP-адресом и логическими именами моделей, а Gateway отвечает за маршрутизацию, доступ, лимиты, отказоустойчивость и наблюдаемость.
+
+В стандартной Docker-конфигурации используются два локальных сервера **Ollama** с моделями **Qwen2.5 0.5B** и **Qwen2.5 1.5B**. Система запускается **без GPU**; ускорение NVIDIA и дополнительные бэкенды подключаются отдельно.
+
+## Возможности
+
+| Компонент | Возможности |
+|---|---|
+| **OpenAI-compatible API** | `POST /v1/chat/completions`, обычные JSON-ответы и потоковая генерация через SSE |
+| **Многомодельная маршрутизация** | Логические имена моделей, приоритеты, weighted routing, least-busy и выбор по длине промпта |
+| **Отказоустойчивость** | Health checks, fallback на доступный бэкенд, circuit breaker |
+| **Контроль доступа** | API-ключи с хранением хешей в SQLite, административный API |
+| **Ограничение нагрузки** | Redis Sliding Window с атомарным учётом запросов |
+| **Квоты** | Резервирование и учёт токенов в SQLite |
+| **Кэширование** | In-memory TTL-кэш детерминированных запросов |
+| **Наблюдаемость** | Структурированные JSON-логи, `request_id`, метрики Prometheus и дашборд Grafana |
+| **Проверка качества** | Ruff, `mypy` для пакета `gateway/`, pytest, покрытие кода и GitHub Actions |
 
 ## Архитектура
 
 ```text
-HTTP client (model alias)
-  -> FastAPI /v1/chat/completions
-  -> API key (SQLite hash) -> Redis sliding window (20 requests / 60 s)
-  -> Deterministic cache -> SQLite token quota reservation
-  -> health-aware router: priority/weighted | least-busy | prompt-length
-  -> fallback + circuit breaker + backend metrics
-  -> Ollama A (0.5B) / Ollama B (1.5B)
-  -> JSON response or SSE relay -> quota settlement / Prometheus
+                  Клиент / OpenAI-compatible SDK
+                               |
+                  POST /v1/chat/completions
+                               |
+                         FastAPI Gateway
+                               |
+                         API key / SQLite
+                               |
+                        Redis rate limit
+                               |
+                         Cache + quotas
+                               |
+                       Model registry
+                               |
+        +----------------------+----------------------+
+        |                      |                      |
+ Priority / weighted      Least-busy          Prompt length
+        |                      |                      |
+        +----------------------+----------------------+
+                               |
+                  Health-aware routing + fallback
+                               |
+                     Backend adapters
+                               |
+           +-------------------+-------------------+
+           |                   |                   |
+        Ollama A            Ollama B        OpenAI-compatible
+       Qwen 0.5B           Qwen 1.5B       external backends
+           |                   |                   |
+           +-------------------+-------------------+
+                               |
+                    JSON / SSE response
+                               |
+                  Metrics + usage accounting
 ```
 
-Физические бэкенды определяются в `configs/backends.docker.yaml`, а клиент выбирает **логическое имя модели** (например, `qwen-auto`). Повторные запросы при `temperature=0` могут обслуживаться из in-memory TTL-кэша.
+Физические серверы и логические имена моделей задаются в YAML (`configs/backends.docker.yaml`). Для интеграции достаточно указать URL Gateway, API-ключ и имя модели.
 
-## Запуск с Docker — **GPU не нужен**
+### Маршруты моделей
 
-Нужны Docker Engine / Docker Desktop с Linux containers и Docker Compose. По умолчанию обе Ollama запускаются **на CPU**; модели загружаются в отдельные постоянные Docker volumes при первом запуске.
+| Имя модели в запросе | Поведение |
+|---|---|
+| `qwen2.5:0.5b` | Прямой маршрут на Ollama A |
+| `qwen2.5:1.5b` | Прямой маршрут на Ollama B |
+| `qwen-auto` | Распределение между Ollama A и B с весами 4:1 и учётом доступности |
+| `qwen-least-busy` | Выбор менее загруженного бэкенда |
+| `qwen-by-length` | Короткие запросы — 0.5B, длинные — 1.5B; порог 256 символов |
 
-**Linux / WSL2:**
+Конфигурация также содержит маршруты для OpenAI-совместимых серверов llama.cpp, vLLM и облачного OpenRouter. Дополнительные серверы запускаются и настраиваются отдельно от локального CPU-стека.
+
+## Быстрый запуск
+
+### Linux / Ubuntu / WSL2
+
+Потребуются **Docker Engine или Docker Desktop** и **Docker Compose**.
 
 ```bash
+git clone https://github.com/Hanaemy-star/model-gateway-LLM-backend.git
+cd model-gateway-LLM-backend
+
 cp .env.example .env
-./scripts/bootstrap_docker.sh
+# При необходимости настройте порт и пароль Grafana в .env
+
+bash scripts/bootstrap_docker.sh
 docker compose up -d --build
 docker compose ps
+```
+
+Скрипт `bootstrap_docker.sh` запускает Redis и два Ollama-сервера и загружает модели в постоянные Docker volumes. При первом запуске требуется интернет для скачивания весов.
+
+Проверка:
+
+```bash
 curl -fsS http://127.0.0.1:8000/health
 ```
 
-Если порт 8000 занят, установите `GATEWAY_PORT=18080` в `.env` и откройте `http://127.0.0.1:18080/docs`.
+Порт Gateway задаётся переменной `GATEWAY_PORT` в `.env` (по умолчанию `8000`). Например, для порта `18080` используйте `GATEWAY_PORT=18080` и адрес `http://127.0.0.1:18080`.
 
-**Windows (Docker Desktop / WSL2):** запустите `START-WINDOWS.cmd` или `SHOW-ALL-WINDOWS.cmd` в папке проекта. `DEMO-WINDOWS.cmd` выполняет настоящие запросы к моделям и SSE, `FAILOVER-WINDOWS.cmd` проверяет недоступность Ollama A и маршрутизацию на Ollama B с автоматическим восстановлением. Подробнее — [docs/windows_one_click.md](docs/windows_one_click.md).
+### Windows 10/11
 
-**Необязательное ускорение NVIDIA** для Ollama:
+Понадобится **Docker Desktop** в режиме Linux containers (WSL2).
+
+В корне репозитория доступны готовые скрипты:
+
+| Файл | Действие |
+|---|---|
+| `START-WINDOWS.cmd` | Запуск локального CPU-стека |
+| `SHOW-ALL-WINDOWS.cmd` | Запуск и открытие сервисов для демонстрации |
+| `DEMO-WINDOWS.cmd` | Запросы к моделям, проверка маршрутов и SSE |
+| `FAILOVER-WINDOWS.cmd` | Демонстрация переключения между Ollama-серверами |
+| `STOP-WINDOWS.cmd` | Остановка без удаления Docker volumes |
+| `START-WINDOWS-GPU.cmd` | Запуск с ускорением NVIDIA |
+
+Подробности: [Запуск на Windows](docs/windows_one_click.md).
+
+### Ускорение NVIDIA
+
+CPU используется по умолчанию. Чтобы задействовать NVIDIA GPU для двух Ollama-сервисов, примените дополнительный Compose-файл:
 
 ```bash
 docker compose -f compose.yaml -f compose.gpu.yaml up -d
 ```
 
-`compose.gpu.yaml` запрашивает GPU **только при явном выборе**. Также есть дополнительные GPU profiles `llama-cpp` и `vllm`, которые требуют соответствующего оборудования. Cloud OpenRouter требует собственного `OPENROUTER_API_KEY`; он не нужен для локального запуска.
+Отдельные профили `llama-cpp` и `vllm` доступны для соответствующих GPU-конфигураций. Настройка описана в [Docker Deployment](docs/docker_deployment.md).
 
-## Быстрая проверка
+## Использование API
 
-После создания ключа администратора и клиентского ключа (см. [docs/docker_deployment.md](docs/docker_deployment.md)):
+Для запросов необходим клиентский API-ключ. Создание административного и клиентского ключей, а также назначение квот описаны в [инструкции развёртывания](docs/docker_deployment.md).
+
+Сохраните полученный ключ в переменную окружения `GATEWAY_KEY` и отправьте запрос:
 
 ```bash
 curl -sS http://127.0.0.1:8000/v1/chat/completions \
   -H "Authorization: Bearer $GATEWAY_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"model":"qwen-auto","messages":[{"role":"user","content":"Say hello"}],"max_tokens":32}'
+  -d '{
+    "model": "qwen-auto",
+    "messages": [{"role": "user", "content": "Explain what an API gateway does"}],
+    "max_tokens": 64
+  }'
 ```
 
-Для `stream:true` API возвращает OpenAI-style SSE с завершением `[DONE]`. Swagger — `/docs`, Prometheus metrics — `/metrics`.
+Для потокового ответа установите `"stream": true`. Сервер передаёт ответ в формате **Server-Sent Events (SSE)** и завершает поток событием `[DONE]`.
 
-| Сервис | URL по умолчанию |
+### Локальные адреса
+
+| Сервис | Адрес |
 |---|---|
-| Gateway / Swagger | `http://127.0.0.1:8000/docs` |
-| Prometheus | `http://127.0.0.1:9090` |
+| Gateway API | `http://127.0.0.1:8000` |
+| Swagger / OpenAPI | `http://127.0.0.1:8000/docs` |
+| Health endpoint | `http://127.0.0.1:8000/health` |
+| Prometheus metrics | `http://127.0.0.1:8000/metrics` |
+| Prometheus UI | `http://127.0.0.1:9090` |
 | Grafana | `http://127.0.0.1:3000` |
 
-## Структура кода
+В Grafana доступен дашборд **LLM Gateway Overview**: обращения к бэкендам, задержки, текущая нагрузка, состояние серверов и обработанные токены.
 
-| Путь | Роль |
-|---|---|
-| `gateway/main.py` | FastAPI, lifespan, HTTP endpoints, quota/rate/cache/stream orchestration |
-| `gateway/backends/` | Ollama/OpenAI-compatible adapters, metrics и circuit breaker |
-| `gateway/routing/` | priority-weighted, least-busy, prompt length и fallback |
-| `gateway/health.py` | Периодические health probes физических бэкендов |
-| `gateway/storage/` | SQLite API key hashes и token reservations |
-| `gateway/redis_rate_limit.py` | Атомарный Redis Lua sliding window |
-| `gateway/streaming.py` | SSE relay и учёт токенов |
-| `gateway/observability/` | JSON request logs, request_id, Prometheus metrics |
-| `configs/` | YAML настройки физических бэкендов и model aliases |
-| `monitoring/` | Prometheus/Grafana provisioning |
+## Разработка и тестирование
 
-## Качество и CI/CD
+Проект использует Python 3.12 и [`uv`](https://docs.astral.sh/uv/) для воспроизводимой установки зависимостей.
 
 ```bash
 uv sync --locked --dev
@@ -85,18 +170,41 @@ uv run --no-sync mypy --config-file mypy.ini gateway
 bash scripts/qa.sh
 ```
 
-`mypy` настроен на **весь пакет `gateway/` (38 Python-модулей)**, а не только на ранее выбранные четыре. `scripts/qa.sh` выполняет линтер, type check и pytest с требованием покрытия **не ниже 70%**. GitHub Actions запускает QA на push/PR; `docker-publish` на `main` собирает и отправляет image в Docker Hub **при наличии** environment `docker` с `DOCKERHUB_USERNAME` и `DOCKERHUB_TOKEN`. Фактический статус сборки и публикации проверяется в GitHub Actions / Docker Hub; Docker image не содержит SQLite-базы и модельные веса.
+QA включает проверку Ruff, статическую типизацию **всего пакета `gateway/`**, проверку файлов репозитория и pytest с требованием покрытия **не менее 70%**. GitHub Actions запускает автоматические проверки на push и pull request. Для сборки и публикации Docker-образа предусмотрен job `docker-publish` с учётными данными Docker Hub.
 
-## Безопасность и данные
+Нагрузочные сценарии и результаты измерений находятся в [`reports/load/`](reports/load/SUMMARY.md).
 
-Локальные `.env`, `data/*.sqlite*`, `*.db*`, CLI-креденшелы и `.local/` **не отслеживаются Git**. SQLite Gateway находится в отдельном persistent Docker volume `gateway-data`; модели — в `ollama-a-data` / `ollama-b-data`. Для остановки без удаления данных используйте `docker compose down` (никогда `down -v`, если хотите сохранить данные). Если рабочие ключи ранее попадали в Git, отзовите их и создайте новые: удаление текущей базы из `main` не стирает историю старых коммитов.
+## Структура репозитория
+
+```text
+gateway/              FastAPI, маршрутизация, адаптеры, хранилища и метрики
+configs/              Конфигурация моделей и физических бэкендов
+monitoring/           Prometheus и Grafana
+scripts/              Запуск, тестирование, нагрузочные сценарии
+tests/                Автоматические тесты
+docs/                 Архитектура и руководства
+reports/load/         Данные и сводки нагрузочных измерений
+compose*.yaml         Docker Compose для CPU, Windows и NVIDIA GPU
+Dockerfile            Сборка приложения
+```
 
 ## Документация
 
-- [Архитектура](docs/architecture.md)
-- [Docker-развёртывание](docs/docker_deployment.md)
-- [Windows one-click](docs/windows_one_click.md)
-- [Нагрузочные тесты](docs/load_testing.md) и [результаты](docs/performance_results.md)
-- [Статус требований и ограничения](docs/requirements_status.md)
+- [Архитектура и компоненты](docs/architecture.md)
+- [Развёртывание в Docker](docs/docker_deployment.md)
+- [Windows: запуск и демонстрация](docs/windows_one_click.md)
+- [Сценарий демонстрации](docs/demo_runbook.md)
+- [Методика нагрузочного тестирования](docs/load_testing.md)
+- [Результаты измерений](docs/performance_results.md)
 
-Ограничения текущего MVP: model-level ACL на отдельные модели пока не реализован; воспроизводимый replay ShareGPT/BurstGPT также не завершён. Дополнительные llama.cpp/vLLM/cloud adapters не следует считать проверенными на конкретной машине без live smoke-test.
+## Данные и конфигурация
+
+Локальные настройки хранятся в `.env`, API-ключи и квоты — в SQLite, данные Redis и модели Ollama — в Docker volumes. Секреты, локальные базы и файлы окружения не должны попадать в Git.
+
+Остановить контейнеры с сохранением данных:
+
+```bash
+docker compose down
+```
+
+Команда `docker compose down -v` дополнительно удаляет volumes, включая загруженные модели и локальные данные сервисов.
