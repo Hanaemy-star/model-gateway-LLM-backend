@@ -4,6 +4,7 @@ import os
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import NoReturn
 
 from fastapi import FastAPI, HTTPException, Request, Response, Depends
 from fastapi.responses import StreamingResponse
@@ -115,7 +116,7 @@ async def backend_health(
     return {"backends": request.app.state.health_registry.snapshot()}
 
 
-def _raise_backend_error(exc: Exception) -> None:
+def _raise_backend_error(exc: Exception) -> NoReturn:
     if isinstance(exc, httpx.TimeoutException):
         raise HTTPException(
             status_code=504,

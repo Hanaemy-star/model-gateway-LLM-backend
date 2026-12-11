@@ -15,7 +15,7 @@ class CircuitBreaker:
         if recovery_timeout <= 0:
             raise ValueError("Timeout must be greater than zero")
         self.recovery_timeout = recovery_timeout
-        self.opened_at = None
+        self.opened_at: float | None = None
         self.failure_threshold = failure_threshold
         self.failure_count = 0
         self.state = CircuitState.CLOSED
@@ -48,9 +48,10 @@ class CircuitBreaker:
         if state == CircuitState.CLOSED:
             return True
         elif state == CircuitState.OPEN:
-            if (time.monotonic() - self.opened_at) >= self.recovery_timeout:
+            if (self.opened_at is not None and time.monotonic() - self.opened_at) >= self.recovery_timeout:
                 self.state = CircuitState.HALF_OPEN
                 return True
             return False
         elif state == CircuitState.HALF_OPEN:
             return False
+        return False

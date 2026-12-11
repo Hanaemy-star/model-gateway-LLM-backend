@@ -22,7 +22,7 @@ class PriorityWeightedRouter:
         self._filtered_balancers: dict[tuple[str, ...], SmoothWeightedRoundRobin] = {}
 
     def get_attempt_order(self) -> list[BaseBackend]:
-        order_list = []
+        order_list: list[BaseBackend] = []
         for balancer in self.balancer:
             healthy = [
                 candidate

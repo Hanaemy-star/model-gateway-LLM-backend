@@ -219,3 +219,28 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 .vs/
+
+# Windows demo local secrets and HTML report
+.local/
+.env.*
+!.env.example
+
+# Local secrets, persistent runtime data and review-package artifacts
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db3
+*.db3-*
+data/
+PACKET_09_*
+*.bak
+*.key
+*.pem
+*.p12
+*.pfx
+.local/
+.env.*
+!.env.example

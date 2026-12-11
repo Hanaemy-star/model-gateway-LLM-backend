@@ -41,6 +41,7 @@ def build_model_routers(
                 physical_name,
             )
 
+        router: PriorityWeightedRouter
         if model_config.strategy == "least_busy":
             router = LeastBusyRouter(
                 candidates,

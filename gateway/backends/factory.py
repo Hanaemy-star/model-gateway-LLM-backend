@@ -13,9 +13,10 @@ def build_backends(
     config: GatewayConfig,
     client: httpx.AsyncClient,
 ) -> dict[str, BaseBackend]:
-    adapters = {}
+    adapters: dict[str, BaseBackend] = {}
 
     for backend_name, backend_config in config.backends.items():
+        backend: BaseBackend
         if backend_config.type == "ollama":
             backend = OllamaBackend(client, backend_config.endpoint_url)
         elif backend_config.type == "openai_compatible":

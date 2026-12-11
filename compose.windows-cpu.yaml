@@ -1,0 +1,8 @@
+# Windows / Docker Desktop WSL2: run both Ollama servers on CPU.
+# Merge with the existing compose.yaml using -f ... -f ...
+# !reset removes the GPU reservation; it does not change model storage.
+services:
+  ollama-a:
+    gpus: !reset null
+  ollama-b:
+    gpus: !reset null

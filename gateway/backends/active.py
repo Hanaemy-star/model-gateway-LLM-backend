@@ -4,6 +4,7 @@ The registry is shared by all logical model aliases in one Gateway process.
 A streaming request remains active until its upstream session is closed.
 """
 
+from collections.abc import Iterable
 from prometheus_client import Gauge
 
 from gateway.backends.base import BaseBackend
@@ -18,8 +19,8 @@ BACKEND_INFLIGHT = Gauge(
 
 
 class ActiveRequestRegistry:
-    def __init__(self, backend_names):
-        self._active = {name: 0 for name in backend_names}
+    def __init__(self, backend_names: Iterable[str]) -> None:
+        self._active: dict[str, int] = {name: 0 for name in backend_names}
         for name in self._active:
             BACKEND_INFLIGHT.labels(backend=name).set(0)
 

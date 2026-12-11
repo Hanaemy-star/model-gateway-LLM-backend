@@ -22,7 +22,6 @@ services:
       OLLAMA_MAX_LOADED_MODELS: 1
     volumes:
       - ollama-a-data:/root/.ollama
-    gpus: all
     healthcheck:
       test: ["CMD-SHELL", "OLLAMA_HOST=http://127.0.0.1:11434 ollama list >/dev/null 2>&1 || exit 1"]
       interval: 10s
@@ -40,7 +39,6 @@ services:
       OLLAMA_MAX_LOADED_MODELS: 1
     volumes:
       - ollama-b-data:/root/.ollama
-    gpus: all
     healthcheck:
       test: ["CMD-SHELL", "OLLAMA_HOST=http://127.0.0.1:11434 ollama list >/dev/null 2>&1 || exit 1"]
       interval: 10s

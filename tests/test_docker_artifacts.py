@@ -24,8 +24,9 @@ def test_gpu_backends_are_optional_profiles():
 
     assert services["llama-cpp"]["profiles"] == ["llama-cpp"]
     assert services["vllm"]["profiles"] == ["vllm"]
-    assert services["ollama-a"]["gpus"] == "all"
-    assert services["ollama-b"]["gpus"] == "all"
+    # Default Docker stack must run without an NVIDIA GPU.
+    assert "gpus" not in services["ollama-a"]
+    assert "gpus" not in services["ollama-b"]
 
 
 def test_dockerfile_and_runtime_config_are_present():

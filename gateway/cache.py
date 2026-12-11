@@ -1,6 +1,7 @@
 import copy
 import time
 from collections import OrderedDict
+from typing import Any
 
 
 class InMemoryTTLCache:
@@ -14,7 +15,7 @@ class InMemoryTTLCache:
 
         self.ttl_seconds = ttl_seconds
         self.max_entries = max_entries
-        self.cache_order = OrderedDict()
+        self.cache_order: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 
     def get(self, key: str) -> dict | None:
         if self.cache_order.get(key) is None:

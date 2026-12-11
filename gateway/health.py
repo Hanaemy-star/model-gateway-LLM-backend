@@ -8,6 +8,7 @@ import asyncio
 import logging
 import os
 from dataclasses import dataclass
+from collections.abc import Iterable
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -39,7 +40,7 @@ class BackendHealth:
 class BackendHealthRegistry:
     def __init__(
         self,
-        backend_names,
+        backend_names: Iterable[str],
         failure_threshold: int = 3,
         recovery_threshold: int = 2,
     ):
@@ -137,7 +138,7 @@ class BackendHealthChecker:
                     headers["Authorization"] = f"Bearer {api_key}"
             self.probe_headers[name] = headers
         self._stop = asyncio.Event()
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
         self._round_lock = asyncio.Lock()
 
     async def _probe(
@@ -184,6 +185,7 @@ class BackendHealthChecker:
     def start(self) -> None:
         if self._task is not None:
             raise RuntimeError("Health checker is already running")
+        self._stop.clear()
         self._task = asyncio.create_task(self._run(), name="gateway-health-checker")
 
     async def stop(self) -> None:

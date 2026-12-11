@@ -1,0 +1,7 @@
+# Optional NVIDIA acceleration for Ollama. NOT needed for the default stack.
+# Usage: docker compose -f compose.yaml -f compose.gpu.yaml up -d
+services:
+  ollama-a:
+    gpus: all
+  ollama-b:
+    gpus: all

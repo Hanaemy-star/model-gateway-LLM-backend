@@ -21,3 +21,19 @@ tests/
 docs/
 *.bak
 .DS_Store
+
+# Never send secrets, local databases, review artifacts to Docker build context
+*.sqlite*
+*.sqlite3*
+*.db
+*.db-*
+*.db3*
+data/
+PACKET_09_*
+*.bak
+*.key
+*.pem
+*.p12
+*.pfx
+scripts/release/
+*.zip

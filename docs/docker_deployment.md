@@ -6,17 +6,18 @@ llama.cpp and vLLM are optional GPU profiles; OpenRouter is an optional hosted A
 ## 0. Prerequisites
 
 - Docker Engine and Docker Compose v2.
-- NVIDIA driver + NVIDIA Container Toolkit.
-- 12 GB VRAM is sufficient for the default Qwen2.5 0.5B + 1.5B Ollama setup.
+- **NVIDIA is optional.** The default Compose stack runs Ollama A/B on CPU.
+- For optional GPU acceleration only: NVIDIA driver + NVIDIA Container Toolkit (Linux/WSL2).
 - Do not start vLLM and llama.cpp together on the RTX 3060 unless you have checked available VRAM.
 
-The host should already show the `nvidia` runtime. Verify actual GPU passthrough:
+Only if using optional GPU mode, verify NVIDIA passthrough:
 
 ```bash
 docker run --rm --gpus all nvidia/cuda:12.8.1-base-ubuntu24.04 nvidia-smi
 ```
 
-If this fails, fix NVIDIA Container Toolkit before starting model services. Do not remove or recreate unrelated containers.
+If this fails, use the CPU default. The base Compose does not require GPU.
+Enable GPU acceleration explicitly with `docker compose -f compose.yaml -f compose.gpu.yaml up -d`.
 
 ## 1. Configure environment
 
@@ -49,7 +50,7 @@ then pulls:
 Model weights live in Docker volumes, not in the Gateway image. The first download
 requires an internet connection and can take several minutes.
 
-## 3. Start the complete default stack
+## 3. Start the complete default CPU stack
 
 ```bash
 docker compose up -d --build

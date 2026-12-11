@@ -32,7 +32,7 @@ class RequestIDLoggingMiddleware:
             (value for name, value in scope.get("headers", []) if name.lower() == b"x-request-id"),
             None,
         )
-        candidate = None
+        candidate: str | None = None
         if incoming_id is not None:
             try:
                 candidate = incoming_id.decode("ascii")
@@ -50,7 +50,7 @@ class RequestIDLoggingMiddleware:
         status_code = 500
         response_bytes = 0
         completed = False
-        error_type = None
+        error_type: str | None = None
 
         async def traced_send(message: Message) -> None:
             nonlocal status_code, response_bytes, completed

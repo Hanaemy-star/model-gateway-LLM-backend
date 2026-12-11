@@ -9,6 +9,7 @@ import os
 import sys
 from contextvars import ContextVar
 from datetime import datetime, timezone
+from typing import Any
 
 
 request_id_context: ContextVar[str | None] = ContextVar(
@@ -29,7 +30,7 @@ class JSONFormatter(logging.Formatter):
     )
 
     def format(self, record: logging.LogRecord) -> str:
-        event = {
+        event: dict[str, Any] = {
             "timestamp": datetime.fromtimestamp(
                 record.created,
                 tz=timezone.utc,
